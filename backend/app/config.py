@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     # Local OCR settings (Path B).
     TESSERACT_CMD: str = ""
     OCR_LANGUAGES: str = "eng+hin"
+    OCR_TIMEOUT_SECONDS: int = Field(default=15, ge=1, le=120)
 
     # Network, access control, and rate limiting.
     HOST: str = "127.0.0.1"

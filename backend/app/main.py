@@ -214,6 +214,7 @@ def create_app(
     Image.MAX_IMAGE_PIXELS = cfg.MAX_IMAGE_PIXELS
 
     active_provider = provider or build_provider(cfg)
+    ocr_service = getattr(active_provider, "_ocr", None) or TesseractOCRService(cfg)
     service = AccessibilityService(active_provider)
     limiter = SlidingWindowRateLimiter(cfg.RATE_LIMIT_PER_MINUTE)
     auth_failure_limiter = SlidingWindowRateLimiter(DEFAULT_AUTH_FAILURE_LIMIT_PER_MINUTE)
@@ -226,6 +227,7 @@ def create_app(
         Image.MAX_IMAGE_PIXELS = cfg.MAX_IMAGE_PIXELS
         app.state.settings = cfg
         app.state.service = service
+        app.state.ocr_service = ocr_service
         app.state.limiter = limiter
         app.state.auth_failure_limiter = auth_failure_limiter
         app.state.health_limiter = health_limiter
@@ -239,7 +241,8 @@ def create_app(
         title="Drishti Saathi Backend",
         description=(
             "Visual accessibility assistant backend ('See less. Understand more. "
-            "Live independently.') supporting English and Hindi."
+            "Live independently.') supporting English, Mandarin Chinese, Hindi, "
+            "Spanish, Standard Arabic, French, Bengali, Portuguese, Indonesian, and Urdu."
         ),
         version=cfg.version,
         docs_url=docs_url,
@@ -335,7 +338,8 @@ def create_app(
         health_rate_limiter: SlidingWindowRateLimiter = request.app.state.health_limiter
         health_rate_limiter.check(get_client_host(request))
         app_cfg: Settings = request.app.state.settings
-        installed_packs = _get_installed_ocr_languages(active_provider, app_cfg)
+        ocr_svc = request.app.state.ocr_service
+        installed_packs = _get_installed_ocr_languages(ocr_svc, app_cfg)
         options = [
             LanguageOption(
                 code=spec.code,
@@ -385,9 +389,8 @@ def create_app(
     return application
 
 
-def _get_installed_ocr_languages(provider: VisionProvider, settings: Settings) -> set[str]:
+def _get_installed_ocr_languages(ocr_service: Any, settings: Settings) -> set[str]:
     """Return installed Tesseract language packs without exposing paths or env details."""
-    ocr_service = getattr(provider, "_ocr_service", None)
     if ocr_service is not None and hasattr(ocr_service, "get_installed_languages"):
         try:
             return set(ocr_service.get_installed_languages())

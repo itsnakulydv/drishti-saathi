@@ -5,8 +5,10 @@ This document records the **honest, verified** runtime status of the AI and OCR 
 ## 1. Provider Modes
 - **`AI_PROVIDER=mock` (`MockProvider`) — VERIFIED**:
   - Offline deterministic mode with `model: null` in `GET /health`.
-  - Returns schema-valid native-script responses clearly labelled with `[MOCK MODE]` across all 10 supported languages (`en`, `zh`, `hi`, `es`, `ar`, `fr`, `bn`, `pt`, `id`, `ur`).
+  - Returns schema-valid native-script responses across all 10 supported languages (`en`, `zh`, `hi`, `es`, `ar`, `fr`, `bn`, `pt`, `id`, `ur`), with clean TTS-ready `spoken_response` (no `[MOCK MODE]` prefix) and `[MOCK MODE]` / simulated-mode notices in `description`/`uncertainty`.
   - Verified by automated `pytest` suite and live `uvicorn` smoke tests.
+- **`GET /health` Semantics**:
+  - `/health` is a lightweight liveness and configured-provider check. In `antigravity_cli` mode, `"status": "ok"` only means `agy` and Tesseract (`eng+hin`) are present locally—it does **not** verify `agy` login, quota, or live model availability.
 - **`AI_PROVIDER=antigravity_cli` (`AntigravityCLIProvider`) — UNIT-TESTED (LIVE EXECUTION BLOCKED ON HOST)**:
   - Targets `gemini-4-hydrogen` via `agy` CLI (`IMAGE_PROCESSING_MODE=ocr_then_hydrogen`).
   - **No `GEMINI_API_KEY` or `GOOGLE_API_KEY` is used or supported.**

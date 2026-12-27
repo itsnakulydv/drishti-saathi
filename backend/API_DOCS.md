@@ -12,7 +12,7 @@ on `POST /analyze` and `POST /ask`. UTF-8 tokens are supported and compared in c
 
 ## 1. `GET /health`
 
-Reports service status and the **configured** AI provider without consuming model quota. Rate-limited per direct peer IP (`max(RATE_LIMIT_PER_MINUTE * 3, 60)` req/min).
+Reports service liveness and the **configured** AI provider without invoking `agy` or consuming model quota. In `antigravity_cli` mode, `"status": "ok"` only indicates that `agy` and Tesseract (`eng+hin`) binaries/packs were found locally—it does **not** verify external `agy` authentication, quota, or live inference readiness. Rate-limited per direct peer IP (`max(RATE_LIMIT_PER_MINUTE * 3, 60)` req/min).
 
 ### Example Response (`AI_PROVIDER=mock`)
 ```json

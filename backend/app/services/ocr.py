@@ -45,8 +45,7 @@ class TesseractOCRService:
     def __init__(self, settings: Settings) -> None:
         self._tesseract_cmd = settings.TESSERACT_CMD.strip()
         self._languages = settings.OCR_LANGUAGES.strip() or "eng+hin"
-        raw_timeout = getattr(settings, "OCR_TIMEOUT_SECONDS", _DEFAULT_OCR_TIMEOUT_SECONDS)
-        self._timeout = max(1, int(raw_timeout or _DEFAULT_OCR_TIMEOUT_SECONDS))
+        self._timeout_seconds = float(settings.OCR_TIMEOUT_SECONDS)
 
     def get_installed_languages(self) -> set[str]:
         """Return installed Tesseract language pack codes without exposing local paths."""
@@ -111,7 +110,7 @@ class TesseractOCRService:
                         raw_text = pytesseract.image_to_string(
                             img,
                             lang=ocr_lang,
-                            timeout=self._timeout,
+                            timeout=self._timeout_seconds,
                         )
                     finally:
                         pytesseract.pytesseract.tesseract_cmd = previous_cmd
@@ -119,7 +118,7 @@ class TesseractOCRService:
                 raw_text = pytesseract.image_to_string(
                     img,
                     lang=ocr_lang,
-                    timeout=self._timeout,
+                    timeout=self._timeout_seconds,
                 )
         except TesseractNotFoundError as exc:
             raise ProviderUnavailableError(
@@ -131,7 +130,7 @@ class TesseractOCRService:
             ) from exc
         except RuntimeError as exc:
             raise ProviderTimeoutError(
-                f"Tesseract OCR timed out after {self._timeout}s."
+                f"Tesseract OCR timed out after {self._timeout_seconds:g}s."
             ) from exc
         finally:
             if img is not None:

@@ -8,7 +8,7 @@ FastAPI backend for **Drishti Saathi**, an AI-powered visual accessibility assis
 
 ## Architecture Overview
 
-- **Stateless REST API**: `GET /health`, `GET /languages`, `POST /analyze`, `POST /ask`.
+- **Stateless REST API**: `GET /health` (liveness + configured provider status; does not invoke live `agy` or verify external auth/quota), `GET /languages`, `POST /analyze`, `POST /ask`.
 - **Provider Abstraction**:
   - `AI_PROVIDER=mock` (`MockProvider`): Explicit offline development and automated test mode (`model: null` in `/health`, `[MOCK MODE]` labelled responses, natural Devanagari Hindi for `hi`). **Verified** on this workspace.
   - `AI_PROVIDER=antigravity_cli` (`AntigravityCLIProvider`): Invokes **Gemini Hydrogen (`gemini-4-hydrogen`)** via the Antigravity CLI (`agy`) using your existing Antigravity account. **No separate Gemini API key is used.** Live execution is **blocked on this host** because neither `agy` nor `tesseract` is installed here; behavior is unit-tested with mocked subprocess/OCR calls.

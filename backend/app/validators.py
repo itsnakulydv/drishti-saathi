@@ -13,6 +13,7 @@ from fastapi import HTTPException, UploadFile, status
 from PIL import Image, UnidentifiedImageError
 
 from app.config import Settings
+from app.languages import SUPPORTED_LANGUAGE_CODES
 from app.schemas import AskRequest
 
 ALLOWED_IMAGE_FORMATS: dict[str, str] = {
@@ -29,6 +30,8 @@ ALLOWED_CONTEXT_KEYS: frozenset[str] = frozenset(
         "action_summary",
         "uncertainty",
         "history",
+        "conversation_history",
+        "language",
     }
 )
 
@@ -199,48 +202,54 @@ def _decode_and_verify_image(raw_bytes: bytes, settings: Settings) -> ValidatedI
         buf.close()
 
 
-def _validate_history(raw_history: Any, settings: Settings) -> list[dict[str, str]]:
-    """Validate optional conversation history turns."""
+def _validate_history(
+    raw_history: Any,
+    settings: Settings,
+    *,
+    text_key: str = "content",
+    field_name: str = "context.history",
+) -> list[dict[str, str]]:
+    """Validate optional conversation history turns and normalize to {role, content}."""
     if not isinstance(raw_history, list):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="context.history must be a list of message objects.",
+            detail=f"{field_name} must be a list of message objects.",
         )
     if len(raw_history) > settings.MAX_HISTORY_TURNS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"context.history exceeds maximum of {settings.MAX_HISTORY_TURNS} turns.",
+            detail=f"{field_name} exceeds maximum of {settings.MAX_HISTORY_TURNS} turns.",
         )
     validated_history: list[dict[str, str]] = []
     for idx, item in enumerate(raw_history):
         if not isinstance(item, dict):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"context.history[{idx}] must be an object.",
+                detail=f"{field_name}[{idx}] must be an object.",
             )
-        extra_keys = set(item.keys()) - {"role", "content"}
+        extra_keys = set(item.keys()) - {"role", text_key}
         if extra_keys:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"context.history[{idx}] contains unsupported keys.",
+                detail=f"{field_name}[{idx}] contains unsupported keys.",
             )
         role = item.get("role")
-        content = item.get("content")
+        content = item.get(text_key)
         if role not in {"user", "assistant"}:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"context.history[{idx}].role must be 'user' or 'assistant'.",
+                detail=f"{field_name}[{idx}].role must be 'user' or 'assistant'.",
             )
         if not isinstance(content, str) or not content.strip():
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"context.history[{idx}].content must be a non-empty string.",
+                detail=f"{field_name}[{idx}].{text_key} must be a non-empty string.",
             )
         if len(content) > settings.MAX_MESSAGE_LENGTH:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=(
-                    f"context.history[{idx}].content exceeds maximum length of "
+                    f"{field_name}[{idx}].{text_key} exceeds maximum length of "
                     f"{settings.MAX_MESSAGE_LENGTH} characters."
                 ),
             )
@@ -277,7 +286,21 @@ def validate_ask_payload(payload: AskRequest, settings: Settings) -> dict[str, A
             detail="Context contains unsupported keys.",
         )
 
+    if "history" in payload.context and "conversation_history" in payload.context:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Context cannot include both 'history' and 'conversation_history'.",
+        )
+
     sanitized_context: dict[str, Any] = {}
+    if "language" in payload.context and payload.context["language"] is not None:
+        ctx_lang = payload.context["language"]
+        if not isinstance(ctx_lang, str) or ctx_lang not in SUPPORTED_LANGUAGE_CODES:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="context.language must be a supported language code.",
+            )
+        sanitized_context["language"] = ctx_lang
     for key, max_len in _CONTEXT_STRING_LIMITS.items():
         if key in payload.context and payload.context[key] is not None:
             val = payload.context[key]
@@ -325,6 +348,18 @@ def validate_ask_payload(payload: AskRequest, settings: Settings) -> dict[str, A
             sanitized_context[key] = cleaned_items
 
     if "history" in payload.context and payload.context["history"] is not None:
-        sanitized_context["history"] = _validate_history(payload.context["history"], settings)
+        sanitized_context["history"] = _validate_history(
+            payload.context["history"],
+            settings,
+            text_key="content",
+            field_name="context.history",
+        )
+    elif "conversation_history" in payload.context and payload.context["conversation_history"] is not None:
+        sanitized_context["history"] = _validate_history(
+            payload.context["conversation_history"],
+            settings,
+            text_key="text",
+            field_name="context.conversation_history",
+        )
 
     return sanitized_context

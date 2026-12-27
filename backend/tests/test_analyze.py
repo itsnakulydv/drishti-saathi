@@ -54,8 +54,8 @@ def test_analyze_hindi_response(client: TestClient) -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["language"] == "hi"
-    assert "[MOCK MODE]" in body["spoken_response"]
-    assert "Room 204" in body["spoken_response"]
+    assert "[MOCK MODE]" not in body["spoken_response"]
+    assert "204" in body["spoken_response"]
     assert any("\u0900" <= ch <= "\u097f" for ch in body["spoken_response"])
     assert any("\u0900" <= ch <= "\u097f" for ch in body["description"])
     assert any("\u0900" <= ch <= "\u097f" for ch in body["action_summary"])
