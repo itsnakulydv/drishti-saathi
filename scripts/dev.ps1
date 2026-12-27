@@ -38,6 +38,11 @@ if (-not $nodeCmd -or -not $npmCmd) {
 $nodeVer = & node --version
 Write-Host "[check] Node.js $nodeVer"
 
+$existingListener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($existingListener) {
+    Write-Error "Port $Port is already in use by PID $($existingListener.OwningProcess). Stop it manually or pass -Port <free_port>."
+}
+
 function Get-PrivateLanIPv4 {
     $excludedPattern = "vEthernet|Hyper-V|WSL|VirtualBox|VMware|TAP|TUN|WireGuard|Tailscale|ZeroTier|Docker|Loopback"
     $candidates = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {
@@ -61,18 +66,52 @@ function Get-PrivateLanIPv4 {
     return $null
 }
 
-function New-RandomTokenHex {
-    $bytes = New-Object byte[] 32
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+function ConvertFrom-SecureStringPlaintext {
+    param([System.Security.SecureString]$SecureValue)
+    $bstr = [System.IntPtr]::Zero
     try {
-        $rng.GetBytes($bytes)
+        $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureValue)
+        return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
     }
     finally {
-        $rng.Dispose()
+        if ($bstr -ne [System.IntPtr]::Zero) {
+            [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
     }
-    return ([System.BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant()
 }
 
+function Test-StrongToken {
+    param([string]$TokenValue)
+    if ([string]::IsNullOrWhiteSpace($TokenValue)) {
+        return $false
+    }
+    if ($TokenValue -match "^[0-9a-fA-F]{64}$") {
+        return $true
+    }
+    $utf8Bytes = [System.Text.Encoding]::UTF8.GetByteCount($TokenValue)
+    if ($utf8Bytes -lt 32 -or $TokenValue.Length -lt 32) {
+        return $false
+    }
+    $uniqueChars = ($TokenValue.ToCharArray() | Select-Object -Unique).Count
+    return ($uniqueChars -ge 8)
+}
+
+$DefaultCorsOrigins = @(
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://localhost:8081",
+    "http://localhost:19006",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:8081",
+    "http://127.0.0.1:19006"
+)
+
+if (Test-Path Env:LOCAL_APP_TOKEN) {
+    Remove-Item Env:LOCAL_APP_TOKEN
+}
+
+$plainToken = $null
 if ($Lan) {
     $lanIp = Get-PrivateLanIPv4
     if (-not $lanIp) {
@@ -80,18 +119,36 @@ if ($Lan) {
     }
     $BindHost = "0.0.0.0"
     $ApiBaseUrl = "http://$($lanIp):$Port"
-    $env:LOCAL_APP_TOKEN = New-RandomTokenHex
+    $LanExpoWebOrigin = "http://$($lanIp):8081"
+    $CorsOrigins = ($DefaultCorsOrigins + $LanExpoWebOrigin) -join ","
+
     Write-Host "[lan] Binding backend to 0.0.0.0:$Port (LAN URL: $ApiBaseUrl)"
-    Write-Host "[lan] Generated an ephemeral 32-byte LOCAL_APP_TOKEN in backend process memory (not logged or written to disk)."
-    Write-Host "[lan] Note: If your phone receives HTTP 401, set a known LOCAL_APP_TOKEN in backend\.env (or your shell) and enter it in Settings -> Local Backend Access Token."
+    Write-Host "[lan] To generate a 64-char hex token (32 bytes entropy) in another terminal, run:"
+    Write-Host "      python -c `"import secrets; print(secrets.token_hex(32))`""
+    $secureToken = Read-Host -Prompt "Enter LOCAL_APP_TOKEN (64-char hex or >=32 bytes)" -AsSecureString
+    try {
+        $plainToken = ConvertFrom-SecureStringPlaintext -SecureValue $secureToken
+    }
+    finally {
+        $secureToken.Dispose()
+    }
+
+    if (-not (Test-StrongToken -TokenValue $plainToken)) {
+        $plainToken = $null
+        Write-Error "Token rejected: provide a 64-character hex token or at least 32 bytes with >= 8 unique characters."
+    }
+
+    $env:LOCAL_APP_TOKEN = $plainToken
+    $env:ENABLE_DOCS = "false"
+    $env:CORS_ORIGINS = $CorsOrigins
+    Write-Host "[lan] Allowed Expo Web LAN origin: $LanExpoWebOrigin"
     Write-Host "[lan] Ensure Windows Defender Firewall allows inbound TCP $Port on your Private network profile."
 }
 else {
     $BindHost = "127.0.0.1"
     $ApiBaseUrl = "http://localhost:$Port"
-    if (Test-Path Env:LOCAL_APP_TOKEN) {
-        Remove-Item Env:LOCAL_APP_TOKEN
-    }
+    $env:ENABLE_DOCS = "true"
+    $env:CORS_ORIGINS = ($DefaultCorsOrigins -join ",")
     Write-Host "[loopback] Binding backend to 127.0.0.1:$Port (Frontend URL: $ApiBaseUrl)"
 }
 
@@ -106,17 +163,22 @@ $frontendCmd = "Set-Location '$FrontendDir'; npx.cmd expo start -c"
 Write-Host "[start] Launching backend window (AI_PROVIDER=mock)..."
 $backendProc = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoExit", "-Command", $backendCmd) -PassThru
 
-Write-Host "[start] Launching Expo frontend window..."
-$frontendProc = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoExit", "-Command", $frontendCmd) -PassThru
-
-# Clear sensitive token from launcher environment after child processes inherit it
+# Immediately clear LOCAL_APP_TOKEN from launcher environment before starting Expo
 if (Test-Path Env:LOCAL_APP_TOKEN) {
     Remove-Item Env:LOCAL_APP_TOKEN
 }
+$plainToken = $null
+[System.GC]::Collect()
+
+Write-Host "[start] Launching Expo frontend window (without LOCAL_APP_TOKEN)..."
+$frontendProc = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoExit", "-Command", $frontendCmd) -PassThru
 
 Write-Host ""
 Write-Host "Drishti Saathi dev servers started:"
 Write-Host "  Backend PID : $($backendProc.Id) ($ApiBaseUrl/health)"
 Write-Host "  Frontend PID: $($frontendProc.Id)"
+if ($Lan) {
+    Write-Host "  Next step   : Enter the same token in Drishti Saathi Settings -> Local Backend Access Token."
+}
 Write-Host "To stop: press Ctrl+C in each launched PowerShell window, or run:"
 Write-Host "  Stop-Process -Id $($backendProc.Id), $($frontendProc.Id)"

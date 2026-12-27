@@ -92,9 +92,11 @@ Launch both the backend (`AI_PROVIDER=mock`) and Expo frontend together without 
 # Loopback (localhost:8000 + Expo)
 .\scripts\dev.ps1
 
-# LAN mode for physical phone testing (auto-detects private IPv4 + ephemeral LOCAL_APP_TOKEN)
+# LAN mode for physical phone testing (auto-detects private IPv4, prompts securely for LOCAL_APP_TOKEN, and configures exact Expo Web LAN CORS)
 .\scripts\dev.ps1 -Lan
 ```
+
+In `-Lan` mode, `scripts\dev.ps1` prompts via `Read-Host -AsSecureString` for a strong `LOCAL_APP_TOKEN` (64-char hex or >=32 bytes), passes it only to the backend child process, clears it from the launcher before starting Expo, and instructs you to enter the same token in **Settings → Local Backend Access Token** (visible in `__DEV__` builds only).
 
 ### Frontend Quick Start
 

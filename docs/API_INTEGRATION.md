@@ -30,7 +30,10 @@ Restart the Expo dev server (`npx.cmd expo start -c`) after changing `.env`.
 ### Local Backend Access Token (`X-App-Token`, Dev-Only)
 
 When the backend binds to `0.0.0.0` for LAN testing, `LOCAL_APP_TOKEN` is required (`401` otherwise):
-- Enter the token in the app under **Settings → Local Backend Access Token** (`Save` / `Clear`).
+- Generate a 64-char hex token (32 bytes entropy) in a separate terminal:
+  `python -c "import secrets; print(secrets.token_hex(32))"`
+- Run `.\scripts\dev.ps1 -Lan` and paste the token at the `Read-Host -AsSecureString` prompt. The launcher passes `LOCAL_APP_TOKEN` only to the backend process, clears it before launching Expo, and configures exact Expo Web LAN CORS (`http://<LAN_IP>:8081`).
+- Enter the same token in the app under **Settings → Local Backend Access Token** (`Save` / `Clear`, rendered in `__DEV__` builds only).
 - Stored in `expo-secure-store` on iOS/Android, or in-memory session storage only on Web (never `AsyncStorage`, `localStorage`, or `EXPO_PUBLIC_*`).
 - `GET /health` never sends `X-App-Token`; `POST /analyze` and `POST /ask` attach `X-App-Token` only when a token is saved.
 - HTTP `401` raises `ApiError('AUTH_REQUIRED', ..., 401)` directing the user to Settings.

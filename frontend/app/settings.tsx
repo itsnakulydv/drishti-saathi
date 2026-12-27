@@ -361,93 +361,95 @@ export default function SettingsScreen() {
         </SectionCard>
 
         {/* Development-only Local Backend Access Token */}
-        <SectionCard title={t.settings.tokenSection} icon="key">
-          <Text
-            style={[
-              styles.helperText,
-              { color: palette.textSecondary, fontSize: scaledFont(13, settings.textScale) },
-            ]}
-          >
-            {t.settings.tokenDesc}
-          </Text>
-
-          <Text
-            style={[
-              styles.tokenStatus,
-              {
-                color: hasSavedToken ? palette.successText : palette.textSecondary,
-                fontSize: scaledFont(13, settings.textScale),
-              },
-            ]}
-          >
-            {hasSavedToken
-              ? Platform.OS === 'web'
-                ? t.settings.tokenStatusConfiguredWeb
-                : t.settings.tokenStatusConfigured
-              : t.settings.tokenStatusNotSet}
-          </Text>
-
-          <TextInput
-            testID="settings-token-input"
-            value={tokenInput}
-            onChangeText={(val) => {
-              setTokenInput(val);
-              if (tokenFeedback) setTokenFeedback(null);
-            }}
-            placeholder={t.settings.tokenInputPlaceholder}
-            placeholderTextColor={palette.textSecondary}
-            accessibilityLabel={t.settings.tokenInputLabel}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[
-              styles.tokenInput,
-              {
-                color: palette.text,
-                backgroundColor: palette.background,
-                borderColor: palette.border,
-                fontSize: scaledFont(15, settings.textScale),
-              },
-            ]}
-          />
-
-          {tokenFeedback ? (
+        {__DEV__ ? (
+          <SectionCard title={t.settings.tokenSection} icon="key">
             <Text
-              accessibilityRole="alert"
               style={[
-                styles.tokenFeedback,
+                styles.helperText,
+                { color: palette.textSecondary, fontSize: scaledFont(13, settings.textScale) },
+              ]}
+            >
+              {t.settings.tokenDesc}
+            </Text>
+
+            <Text
+              style={[
+                styles.tokenStatus,
                 {
-                  color: palette.infoText,
+                  color: hasSavedToken ? palette.successText : palette.textSecondary,
                   fontSize: scaledFont(13, settings.textScale),
                 },
               ]}
             >
-              {tokenFeedback}
+              {hasSavedToken
+                ? Platform.OS === 'web'
+                  ? t.settings.tokenStatusConfiguredWeb
+                  : t.settings.tokenStatusConfigured
+                : t.settings.tokenStatusNotSet}
             </Text>
-          ) : null}
 
-          <View style={styles.tokenActions}>
-            <AccessibleButton
-              testID="settings-token-save"
-              label={t.settings.tokenSaveButton}
-              icon="save"
-              variant="primary"
-              fullWidth={false}
-              style={styles.tokenBtn}
-              onPress={() => void handleSaveToken()}
+            <TextInput
+              testID="settings-token-input"
+              value={tokenInput}
+              onChangeText={(val) => {
+                setTokenInput(val);
+                if (tokenFeedback) setTokenFeedback(null);
+              }}
+              placeholder={t.settings.tokenInputPlaceholder}
+              placeholderTextColor={palette.textSecondary}
+              accessibilityLabel={t.settings.tokenInputLabel}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[
+                styles.tokenInput,
+                {
+                  color: palette.text,
+                  backgroundColor: palette.background,
+                  borderColor: palette.border,
+                  fontSize: scaledFont(15, settings.textScale),
+                },
+              ]}
             />
-            <AccessibleButton
-              testID="settings-token-clear"
-              label={t.settings.tokenClearButton}
-              icon="close-circle"
-              variant="secondary"
-              disabled={!hasSavedToken && !tokenInput}
-              fullWidth={false}
-              style={styles.tokenBtn}
-              onPress={() => void handleClearToken()}
-            />
-          </View>
-        </SectionCard>
+
+            {tokenFeedback ? (
+              <Text
+                accessibilityRole="alert"
+                style={[
+                  styles.tokenFeedback,
+                  {
+                    color: palette.infoText,
+                    fontSize: scaledFont(13, settings.textScale),
+                  },
+                ]}
+              >
+                {tokenFeedback}
+              </Text>
+            ) : null}
+
+            <View style={styles.tokenActions}>
+              <AccessibleButton
+                testID="settings-token-save"
+                label={t.settings.tokenSaveButton}
+                icon="save"
+                variant="primary"
+                fullWidth={false}
+                style={styles.tokenBtn}
+                onPress={() => void handleSaveToken()}
+              />
+              <AccessibleButton
+                testID="settings-token-clear"
+                label={t.settings.tokenClearButton}
+                icon="close-circle"
+                variant="secondary"
+                disabled={!hasSavedToken && !tokenInput}
+                fullWidth={false}
+                style={styles.tokenBtn}
+                onPress={() => void handleClearToken()}
+              />
+            </View>
+          </SectionCard>
+        ) : null}
 
         {/* Local data */}
         <SectionCard title={t.settings.dataSection} icon="trash">

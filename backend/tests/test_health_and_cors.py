@@ -144,6 +144,46 @@ def test_cors_expo_web_headers_and_error_responses() -> None:
         assert "access-control-allow-origin" not in evil_401.headers
 
 
+def test_cors_exact_lan_origin_for_expo_web() -> None:
+    lan_origin = "http://192.168.1.50:8081"
+    other_lan_origin = "http://192.168.1.99:8081"
+    settings = Settings(
+        AI_PROVIDER="mock",
+        HOST="0.0.0.0",
+        LOCAL_APP_TOKEN="secret-lan-token",
+        ENABLE_DOCS=False,
+        CORS_ORIGINS=f"http://localhost:8081,{lan_origin}",
+    )
+    app = create_app(settings=settings)
+    with TestClient(app) as tc:
+        preflight = tc.options(
+            "/analyze",
+            headers={
+                "Origin": lan_origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, X-App-Token",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == lan_origin
+
+        r401 = tc.post(
+            "/ask",
+            headers={"Origin": lan_origin},
+            json={"question": "Which room?", "language": "en", "context": {}},
+        )
+        assert r401.status_code == 401
+        assert r401.headers.get("access-control-allow-origin") == lan_origin
+
+        disallowed = tc.post(
+            "/ask",
+            headers={"Origin": other_lan_origin},
+            json={"question": "Which room?", "language": "en", "context": {}},
+        )
+        assert disallowed.status_code == 401
+        assert "access-control-allow-origin" not in disallowed.headers
+
+
 def test_local_app_token_enforced_when_configured() -> None:
     settings = Settings(AI_PROVIDER="mock", LOCAL_APP_TOKEN="secret-local-token")
     app = create_app(settings=settings)
