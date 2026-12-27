@@ -9,9 +9,17 @@ export const hi: TranslationKeys = {
 
   status: {
     online: 'सर्वर ऑनलाइन',
+    onlineMock: 'सर्वर ऑनलाइन (सिम्युलेटेड AI)',
+    onlineLive: 'सर्वर ऑनलाइन (Antigravity CLI)',
     offline: 'सर्वर ऑफ़लाइन',
     checking: 'सर्वर जांच जारी',
     demo: 'डेमो मोड चालू',
+  },
+
+  mockBackend: {
+    bannerTitle: 'सिम्युलेटेड बैकएंड — मॉक AI मोड',
+    bannerBody:
+      'बैकएंड सर्वर मॉक मोड में चल रहा है और असली AI विश्लेषण के बजाय सिम्युलेटेड परिणाम दे रहा है।',
   },
 
   demo: {
@@ -73,6 +81,9 @@ export const hi: TranslationKeys = {
     errorTitle: 'इमेज का विश्लेषण नहीं हो सका',
     offlineError:
       'दृष्टि साथी सर्वर से संपर्क नहीं हो पाया। जांचें कि बैकएंड चल रहा है और आपका फ़ोन उससे जुड़ पा रहा है।',
+    authRequiredError:
+      'लोकल बैकएंड एक्सेस टोकन गायब या अमान्य है। इसे दर्ज करने के लिए सेटिंग्स -> लोकल बैकएंड एक्सेस टोकन खोलें।',
+    openSettingsButton: 'सेटिंग्स खोलें',
     timeoutError: 'अनुरोध में बहुत समय लगा। कृपया बेहतर नेटवर्क के साथ फिर से प्रयास करें।',
     retryButton: 'फिर से प्रयास करें',
     cameraError: 'अभी फ़ोटो नहीं ली जा सकी। फिर से प्रयास करें या गैलरी से चुनें।',
@@ -151,6 +162,8 @@ export const hi: TranslationKeys = {
     errorTitle: 'सवाल का जवाब नहीं मिल सका',
     offlineError:
       'जवाब पाने के लिए सर्वर से संपर्क नहीं हो सका। कनेक्शन जांचें या डेमो मोड आज़माएं।',
+    authRequiredError:
+      'लोकल बैकएंड एक्सेस टोकन गायब या अमान्य है। इसे दर्ज करने के लिए सेटिंग्स -> लोकल बैकएंड एक्सेस टोकन खोलें।',
     retryButton: 'दोबारा भेजें',
     backToResults: 'परिणाम पर वापस जाएं',
     noScanTitle: 'कोई सक्रिय स्कैन नहीं है',
@@ -183,6 +196,22 @@ export const hi: TranslationKeys = {
     checkingHealth: 'जांच हो रही है...',
     healthOnline: 'कनेक्टेड ({latency} मि.से.)',
     healthOffline: 'ऑफ़लाइन — {reason}',
+    aiModeLabel: 'बैकएंड AI मोड',
+    aiModeMock: 'सिम्युलेटेड / मॉक (असली AI नहीं)',
+    aiModeLive: 'Antigravity CLI',
+    tokenSection: 'लोकल बैकएंड एक्सेस टोकन (केवल डेव)',
+    tokenDesc:
+      'वैकल्पिक डेवलपमेंट टोकन जिसे लोकल या LAN बैकएंड के प्रमाणीकरण मांगने पर X-App-Token के रूप में भेजा जाता है। सेव किया गया टोकन दोबारा नहीं दिखाया जाता।',
+    tokenInputLabel: 'लोकल बैकएंड एक्सेस टोकन',
+    tokenInputPlaceholder: 'लोकल बैकएंड टोकन दर्ज करें',
+    tokenSaveButton: 'टोकन सेव करें',
+    tokenClearButton: 'टोकन हटाएं',
+    tokenStatusConfigured: 'स्थिति: इस डिवाइस पर टोकन सेव है',
+    tokenStatusConfiguredWeb: 'स्थिति: इस वेब सत्र के लिए टोकन सक्रिय है',
+    tokenStatusNotSet: 'स्थिति: कोई टोकन सेव नहीं है',
+    tokenSaved: 'लोकल बैकएंड एक्सेस टोकन सेव हो गया।',
+    tokenCleared: 'लोकल बैकएंड एक्सेस टोकन हटा दिया गया।',
+    tokenEmptyError: 'सेव करने से पहले एक टोकन दर्ज करें।',
     demoModeLabel: 'डेवलपमेंट डेमो मोड',
     demoModeDesc:
       'सर्वर बंद होने पर स्पष्ट रूप से चिह्नित नमूना परिणाम दिखाएं। यह असली AI विश्लेषण नहीं है।',

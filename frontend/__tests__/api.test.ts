@@ -7,6 +7,7 @@ import {
   normalizeAnalyzeResponse,
   normalizeAskResponse,
 } from '@/src/services/api';
+import * as localBackendAuth from '@/src/services/localBackendAuth';
 
 describe('API client contract', () => {
   const originalFetch = globalThis.fetch;
@@ -159,5 +160,154 @@ describe('API client contract', () => {
     expect(() =>
       normalizeAskResponse({ success: true, answer: '   ', spoken_response: '', uncertainty: [] })
     ).toThrow(ApiError);
+  });
+
+  test('checkBackendHealth parses ai_mode and model without sending X-App-Token', async () => {
+    jest.spyOn(localBackendAuth, 'getBackendAccessToken').mockResolvedValue('secret-tok');
+    let capturedHeaders: Record<string, string> | undefined;
+
+    globalThis.fetch = jest.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      capturedHeaders = init.headers as Record<string, string>;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: 'ok',
+          service: 'drishti-saathi-backend',
+          ai_mode: 'mock',
+          model: null,
+          version: '1.0.0',
+        }),
+      };
+    }) as unknown as typeof fetch;
+
+    const result = await checkBackendHealth('http://example.local:8000');
+    expect(result.ok).toBe(true);
+    expect(result.aiMode).toBe('mock');
+    expect(result.model).toBeNull();
+    expect(result.status).toBe('ok');
+    expect(capturedHeaders?.['X-App-Token']).toBeUndefined();
+  });
+
+  test('analyzeImage and askFollowUpQuestion attach X-App-Token only when present and never in URL', async () => {
+    jest.spyOn(localBackendAuth, 'getBackendAccessToken').mockResolvedValue('my-lan-secret');
+    const capturedCalls: Array<{ url: string; headers: Record<string, string> }> = [];
+
+    globalThis.fetch = jest.fn().mockImplementation(async (url: string, init: RequestInit) => {
+      capturedCalls.push({
+        url,
+        headers: (init.headers || {}) as Record<string, string>,
+      });
+      if (url.endsWith('/analyze')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            language: 'en',
+            description: 'Slip',
+            extracted_text: 'Room 204',
+            important_details: ['Room: 204'],
+            action_summary: 'Go to Room 204',
+            spoken_response: 'Go to Room 204',
+            uncertainty: [],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          answer: 'Room 204.',
+          spoken_response: 'Go to Room 204.',
+          uncertainty: [],
+        }),
+      };
+    }) as unknown as typeof fetch;
+
+    const scan = await analyzeImage(
+      { uri: 'file:///test.jpg', fileName: 'test.jpg', mimeType: 'image/jpeg' },
+      'en',
+      { baseUrl: 'http://api.test:8000' }
+    );
+    await askFollowUpQuestion('Which room?', 'en', buildScanContext(scan), {
+      baseUrl: 'http://api.test:8000',
+    });
+
+    expect(capturedCalls).toHaveLength(2);
+    for (const call of capturedCalls) {
+      expect(call.url).not.toContain('my-lan-secret');
+      expect(call.headers['X-App-Token']).toBe('my-lan-secret');
+    }
+  });
+
+  test('analyzeImage and askFollowUpQuestion omit X-App-Token when token is absent', async () => {
+    jest.spyOn(localBackendAuth, 'getBackendAccessToken').mockResolvedValue(null);
+    let capturedHeaders: Record<string, string> = {};
+
+    globalThis.fetch = jest.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      capturedHeaders = (init.headers || {}) as Record<string, string>;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          answer: 'Room 204.',
+          spoken_response: 'Go to Room 204.',
+          uncertainty: [],
+        }),
+      };
+    }) as unknown as typeof fetch;
+
+    await askFollowUpQuestion(
+      'Which room?',
+      'en',
+      {
+        description: 'Room 204',
+        extracted_text: '',
+        important_details: [],
+        action_summary: '',
+        uncertainty: [],
+        language: 'en',
+        conversation_history: [],
+      },
+      { baseUrl: 'http://api.test:8000' }
+    );
+    expect(capturedHeaders['X-App-Token']).toBeUndefined();
+  });
+
+  test('HTTP 401 maps to ApiError AUTH_REQUIRED on analyzeImage and askFollowUpQuestion', async () => {
+    jest.spyOn(localBackendAuth, 'getBackendAccessToken').mockResolvedValue(null);
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ detail: 'Missing or invalid X-App-Token header.' }),
+    }) as unknown as typeof fetch;
+
+    await expect(
+      analyzeImage(
+        { uri: 'file:///test.jpg', fileName: 'test.jpg', mimeType: 'image/jpeg' },
+        'en',
+        { baseUrl: 'http://api.test:8000' }
+      )
+    ).rejects.toMatchObject({ code: 'AUTH_REQUIRED', statusCode: 401 });
+
+    await expect(
+      askFollowUpQuestion(
+        'Which room?',
+        'en',
+        {
+          description: '',
+          extracted_text: '',
+          important_details: [],
+          action_summary: '',
+          uncertainty: [],
+          language: 'en',
+          conversation_history: [],
+        },
+        { baseUrl: 'http://api.test:8000' }
+      )
+    ).rejects.toMatchObject({ code: 'AUTH_REQUIRED', statusCode: 401 });
   });
 });

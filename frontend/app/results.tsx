@@ -7,6 +7,7 @@ import { AccessibleButton } from '@/src/components/AccessibleButton';
 import { DemoBanner } from '@/src/components/DemoBanner';
 import { DetailChip } from '@/src/components/DetailChip';
 import { EmptyState } from '@/src/components/EmptyState';
+import { MockBackendBanner } from '@/src/components/MockBackendBanner';
 import { SectionCard } from '@/src/components/SectionCard';
 import { SpeechControlBar } from '@/src/components/SpeechControlBar';
 import { UncertaintyCard } from '@/src/components/UncertaintyCard';
@@ -23,7 +24,7 @@ import {
 import { MIN_TOUCH_TARGET, RADII, scaledFont, SPACING } from '@/src/theme/tokens';
 
 export default function ResultsScreen() {
-  const { palette, settings, t } = useApp();
+  const { palette, settings, t, backendAiMode } = useApp();
   const { activeScan } = useScan();
   const [speechStatus, setSpeechStatus] = useState<SpeechStatus>('idle');
   const autoSpokenScanIdRef = useRef<string | null>(null);
@@ -115,8 +116,12 @@ export default function ResultsScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Prominent Demo banner whenever displaying sample data */}
-        {activeScan.isDemo ? <DemoBanner /> : null}
+        {/* Prominent Demo banner whenever displaying sample data, or Mock Backend banner when simulated */}
+        {activeScan.isDemo ? (
+          <DemoBanner />
+        ) : activeScan.isBackendMock || backendAiMode === 'mock' ? (
+          <MockBackendBanner />
+        ) : null}
 
         {/* Speech control bar */}
         <SpeechControlBar

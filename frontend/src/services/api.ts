@@ -4,15 +4,23 @@ import {
   AppLanguage,
   AskApiRequest,
   AskApiResponse,
+  BackendAiMode,
   HealthCheckResult,
   ScanContextPayload,
   ScanResult,
   SelectedImageAsset,
 } from '@/src/types/api';
+import { getBackendAccessToken } from '@/src/services/localBackendAuth';
 import { getAppConfig } from '@/src/utils/config';
 import { createId, normalizeImportantDetails } from '@/src/utils/details';
 
-export type ApiErrorCode = 'OFFLINE' | 'TIMEOUT' | 'HTTP' | 'INVALID_RESPONSE' | 'CANCELLED';
+export type ApiErrorCode =
+  | 'OFFLINE'
+  | 'TIMEOUT'
+  | 'AUTH_REQUIRED'
+  | 'HTTP'
+  | 'INVALID_RESPONSE'
+  | 'CANCELLED';
 
 export class ApiError extends Error {
   readonly code: ApiErrorCode;
@@ -105,8 +113,16 @@ function parseUncertainty(raw: unknown): string[] {
     .filter((item) => item.length > 0);
 }
 
+function parseBackendAiMode(raw: unknown): BackendAiMode | undefined {
+  if (raw === 'mock' || raw === 'antigravity_cli') {
+    return raw;
+  }
+  return undefined;
+}
+
 /**
  * GET /health
+ * Never sends X-App-Token; parses ai_mode, model, and status from backend JSON.
  */
 export async function checkBackendHealth(baseUrlOverride?: string): Promise<HealthCheckResult> {
   const config = getAppConfig();
@@ -131,10 +147,32 @@ export async function checkBackendHealth(baseUrlOverride?: string): Promise<Heal
       };
     }
 
+    let aiMode: BackendAiMode | undefined;
+    let model: string | null | undefined;
+    let status: string | undefined;
+
+    try {
+      const payload = (await response.json()) as Record<string, unknown> | null;
+      if (payload && typeof payload === 'object') {
+        aiMode = parseBackendAiMode(payload.ai_mode);
+        if (typeof payload.model === 'string' || payload.model === null) {
+          model = payload.model;
+        }
+        if (typeof payload.status === 'string') {
+          status = payload.status;
+        }
+      }
+    } catch {
+      // Health endpoint returned 200 without parseable JSON; keep ok: true
+    }
+
     return {
       ok: true,
       statusCode: response.status,
       latencyMs,
+      aiMode,
+      model,
+      status,
     };
   } catch (error) {
     return {
@@ -237,14 +275,28 @@ export async function analyzeImage(
 
     formData.append('language', language);
 
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+    };
+    const token = await getBackendAccessToken();
+    if (token) {
+      headers['X-App-Token'] = token;
+    }
+
     const response = await fetch(`${baseUrl}/analyze`, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-      },
+      headers,
       body: formData,
       signal: bundle.signal,
     });
+
+    if (response.status === 401) {
+      throw new ApiError(
+        'AUTH_REQUIRED',
+        'Local backend access token is missing or invalid. Open Settings -> Local Backend Access Token to enter it.',
+        401
+      );
+    }
 
     if (!response.ok) {
       throw new ApiError(
@@ -342,15 +394,29 @@ export async function askFollowUpQuestion(
   };
 
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    const token = await getBackendAccessToken();
+    if (token) {
+      headers['X-App-Token'] = token;
+    }
+
     const response = await fetch(`${baseUrl}/ask`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers,
       body: JSON.stringify(body),
       signal: bundle.signal,
     });
+
+    if (response.status === 401) {
+      throw new ApiError(
+        'AUTH_REQUIRED',
+        'Local backend access token is missing or invalid. Open Settings -> Local Backend Access Token to enter it.',
+        401
+      );
+    }
 
     if (!response.ok) {
       throw new ApiError(

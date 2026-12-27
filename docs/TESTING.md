@@ -8,25 +8,35 @@ This guide covers automated verification and manual accessibility testing for th
 
 From the `frontend/` directory:
 
-```bash
+```powershell
 # TypeScript type-checking
-npm run typecheck
+npm.cmd run typecheck
 
 # Unit tests (Jest)
-npm test
+npm.cmd test
 
 # Watch mode
-npm run test:watch
+npm.cmd run test:watch
 
 # Export JS bundle sanity check (Android / Web)
-npx expo export --platform web
+npx.cmd expo export --platform web
+```
+
+From the `backend/` directory:
+
+```powershell
+.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\pip.exe check
 ```
 
 ### What unit tests cover
+- Local backend auth (`src/services/localBackendAuth.ts`):
+  - `expo-secure-store` on native (`Platform.OS !== 'web'`), in-memory session storage on Web
+  - No token persisted to `AsyncStorage`/`localStorage` or bundled via `EXPO_PUBLIC_*`
 - API client (`src/services/api.ts`):
-  - `GET /health` success, HTTP error, and timeout handling
-  - `POST /analyze` multipart field construction (`image`, `language`), JSON normalization, and malformed response errors
-  - `POST /ask` JSON payload shape (`question`, `language`, `context`), error handling, and uncertainty parsing
+  - `GET /health` success (including `aiMode` / `model` parsing) without sending `X-App-Token`, HTTP error, and timeout handling
+  - `POST /analyze` multipart field construction (`image`, `language`), optional `X-App-Token` header, `401 AUTH_REQUIRED` mapping, JSON normalization, and malformed response errors
+  - `POST /ask` JSON payload shape (`question`, `language`, `context`), optional `X-App-Token` header, error handling, and uncertainty parsing
 - Localization (`src/i18n/`):
   - English (`en`) and Hindi (`hi`) dictionary key parity
 - Important detail parsing & categorization (`src/utils/details.ts`):

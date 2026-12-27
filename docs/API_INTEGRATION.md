@@ -20,12 +20,20 @@ EXPO_PUBLIC_ENABLE_DEMO_FALLBACK=true
 
 On a phone running Expo Go, `localhost` refers to the phone itself, **not** your computer. Use your computer's LAN IP address or a tunnel URL instead:
 
-- Same Wi-Fi network: `http://192.168.1.X:8000`
+- Same Wi-Fi network: `http://192.168.1.X:8000` (or run `.\scripts\dev.ps1 -Lan`)
 - Android Emulator: `http://10.0.2.2:8000`
 - iOS Simulator: `http://localhost:8000`
 - HTTPS tunnel (ngrok / cloudflared): `https://<your-tunnel-url>`
 
-Restart the Expo dev server (`npx expo start -c`) after changing `.env`.
+Restart the Expo dev server (`npx.cmd expo start -c`) after changing `.env`.
+
+### Local Backend Access Token (`X-App-Token`, Dev-Only)
+
+When the backend binds to `0.0.0.0` for LAN testing, `LOCAL_APP_TOKEN` is required (`401` otherwise):
+- Enter the token in the app under **Settings → Local Backend Access Token** (`Save` / `Clear`).
+- Stored in `expo-secure-store` on iOS/Android, or in-memory session storage only on Web (never `AsyncStorage`, `localStorage`, or `EXPO_PUBLIC_*`).
+- `GET /health` never sends `X-App-Token`; `POST /analyze` and `POST /ask` attach `X-App-Token` only when a token is saved.
+- HTTP `401` raises `ApiError('AUTH_REQUIRED', ..., 401)` directing the user to Settings.
 
 ---
 
@@ -36,7 +44,8 @@ Restart the Expo dev server (`npx expo start -c`) after changing `.env`.
 Used by the Home Screen status indicator and Settings screen connectivity check.
 
 - **Timeout:** `5000 ms`
-- **Expected response:** HTTP `200 OK` (JSON body optional, e.g. `{ "status": "ok" }`)
+- **Expected response:** HTTP `200 OK` (`{ "status": "ok" | "degraded", "ai_mode": "mock" | "antigravity_cli", "model": string | null, "version": string }`)
+- **Mock-Mode Disclosure:** When `ai_mode === "mock"`, results and follow-up screens display an unmistakable **Simulated / Mock Backend** warning banner while keeping `spoken_response` clean for TTS.
 
 The frontend displays:
 - **Online** when HTTP 2xx is returned
@@ -52,7 +61,7 @@ Uploads a captured or gallery-selected image for AI visual accessibility analysi
 - **Content-Type:** `multipart/form-data`
 - **Form fields:**
   - `image`: Image file (`uri`, `name`, `type` on native; `Blob`/`File` on web)
-  - `language`: `"en"` or `"hi"`
+  - `language`: `"en"` or `"hi"` in the frontend UI (the backend API accepts all 10 Ethnologue Top-10 languages; see `backend/docs/MULTILINGUAL_SUPPORT.md`)
 
 - **Expected JSON response:**
 

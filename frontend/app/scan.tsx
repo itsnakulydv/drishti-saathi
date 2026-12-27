@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AccessibleButton } from '@/src/components/AccessibleButton';
 import { DemoBanner } from '@/src/components/DemoBanner';
 import { EmptyState } from '@/src/components/EmptyState';
+import { MockBackendBanner } from '@/src/components/MockBackendBanner';
 import { useApp } from '@/src/context/AppContext';
 import { useScan } from '@/src/context/ScanContext';
 import { analyzeImage, ApiError } from '@/src/services/api';
@@ -31,10 +32,11 @@ import { getAppConfig } from '@/src/utils/config';
 type ScanErrorState = {
   message: string;
   canOfferDemo: boolean;
+  isAuthError?: boolean;
 };
 
 export default function ScanScreen() {
-  const { palette, settings, t, refreshBackendHealth } = useApp();
+  const { palette, settings, t, backendAiMode, lastHealth, refreshBackendHealth } = useApp();
   const { recordNewScan } = useScan();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
@@ -166,8 +168,15 @@ export default function ScanScreen() {
       const scanResult = await analyzeImage(captured, settings.language, {
         signal: controller.signal,
       });
-      void refreshBackendHealth();
-      recordNewScan(scanResult);
+      const health =
+        lastHealth?.ok && lastHealth.aiMode ? lastHealth : await refreshBackendHealth();
+      if (lastHealth?.ok && lastHealth.aiMode) {
+        void refreshBackendHealth();
+      }
+      recordNewScan({
+        ...scanResult,
+        isBackendMock: health.aiMode === 'mock',
+      });
       router.replace('/results');
     } catch (err) {
       stopSpeaking();
@@ -175,7 +184,13 @@ export default function ScanScreen() {
         return;
       }
 
-      if (err instanceof ApiError && err.code === 'TIMEOUT') {
+      if (err instanceof ApiError && err.code === 'AUTH_REQUIRED') {
+        setError({
+          message: t.scan.authRequiredError,
+          canOfferDemo: config.enableDemoFallback,
+          isAuthError: true,
+        });
+      } else if (err instanceof ApiError && err.code === 'TIMEOUT') {
         setError({
           message: t.scan.timeoutError,
           canOfferDemo: config.enableDemoFallback,
@@ -219,7 +234,11 @@ export default function ScanScreen() {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
         <ScrollView contentContainerStyle={styles.centeredScroll}>
-          {settings.demoMode ? <DemoBanner compact /> : null}
+          {settings.demoMode ? (
+            <DemoBanner compact />
+          ) : backendAiMode === 'mock' ? (
+            <MockBackendBanner compact />
+          ) : null}
           <Image
             source={{ uri: captured.uri }}
             style={[styles.analyzingImage, { borderColor: palette.borderStrong }]}
@@ -266,7 +285,11 @@ export default function ScanScreen() {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['bottom', 'left', 'right']}>
         <ScrollView contentContainerStyle={styles.previewContent}>
-          {settings.demoMode ? <DemoBanner compact /> : null}
+          {settings.demoMode ? (
+            <DemoBanner compact />
+          ) : backendAiMode === 'mock' ? (
+            <MockBackendBanner compact />
+          ) : null}
 
           <Text
             accessibilityRole="header"
@@ -308,10 +331,18 @@ export default function ScanScreen() {
 
           {error ? (
             <EmptyState icon="cloud-offline" title={t.scan.errorTitle} body={error.message} tone="danger">
+              {error.isAuthError ? (
+                <AccessibleButton
+                  label={t.scan.openSettingsButton}
+                  icon="settings"
+                  variant="primary"
+                  onPress={() => router.push('/settings')}
+                />
+              ) : null}
               <AccessibleButton
                 label={t.scan.retryButton}
                 icon="refresh"
-                variant="primary"
+                variant={error.isAuthError ? 'secondary' : 'primary'}
                 onPress={handleAnalyze}
               />
               {error.canOfferDemo ? (
@@ -420,7 +451,11 @@ export default function ScanScreen() {
 
         {/* Top overlay banner for Demo Mode or error */}
         <View style={styles.topOverlay}>
-          {settings.demoMode ? <DemoBanner compact /> : null}
+          {settings.demoMode ? (
+            <DemoBanner compact />
+          ) : backendAiMode === 'mock' ? (
+            <MockBackendBanner compact />
+          ) : null}
           {error ? (
             <View
               accessibilityRole="alert"

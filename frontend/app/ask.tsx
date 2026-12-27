@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AccessibleButton } from '@/src/components/AccessibleButton';
 import { DemoBanner } from '@/src/components/DemoBanner';
 import { EmptyState } from '@/src/components/EmptyState';
+import { MockBackendBanner } from '@/src/components/MockBackendBanner';
 import { UncertaintyCard } from '@/src/components/UncertaintyCard';
 import { useApp } from '@/src/context/AppContext';
 import { useScan } from '@/src/context/ScanContext';
@@ -35,7 +36,7 @@ import { getAppConfig } from '@/src/utils/config';
 import { createId } from '@/src/utils/details';
 
 export default function AskScreen() {
-  const { palette, settings, t } = useApp();
+  const { palette, settings, t, backendAiMode } = useApp();
   const { activeScan, appendConversationTurns } = useScan();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -47,6 +48,7 @@ export default function AskScreen() {
   const [speechStatus, setSpeechStatus] = useState<SpeechStatus>('idle');
   const [pendingFailedQuestion, setPendingFailedQuestion] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isAuthError, setIsAuthError] = useState(false);
 
   const config = getAppConfig();
 
@@ -80,6 +82,7 @@ export default function AskScreen() {
     if (!trimmed || sending) return;
 
     setErrorMsg(null);
+    setIsAuthError(false);
     setPendingFailedQuestion(null);
     setVoiceNotice(null);
     setSending(true);
@@ -119,7 +122,10 @@ export default function AskScreen() {
       }
     } catch (err) {
       setPendingFailedQuestion(trimmed);
-      if (err instanceof ApiError && err.code === 'TIMEOUT') {
+      if (err instanceof ApiError && err.code === 'AUTH_REQUIRED') {
+        setIsAuthError(true);
+        setErrorMsg(t.ask.authRequiredError);
+      } else if (err instanceof ApiError && err.code === 'TIMEOUT') {
         setErrorMsg(t.scan.timeoutError);
       } else {
         setErrorMsg(t.ask.offlineError);
@@ -242,7 +248,11 @@ export default function AskScreen() {
             <Ionicons name="chevron-back" size={20} color={palette.textSecondary} />
           </Pressable>
 
-          {isDemoContext ? <DemoBanner compact /> : null}
+          {isDemoContext ? (
+            <DemoBanner compact />
+          ) : activeScan.isBackendMock || backendAiMode === 'mock' ? (
+            <MockBackendBanner compact />
+          ) : null}
 
           {/* Stop speaking floating bar when TTS is active */}
           {speechStatus !== 'idle' ? (
@@ -450,11 +460,19 @@ export default function AskScreen() {
           {/* Error state with retry and explicit Demo Mode button */}
           {errorMsg ? (
             <EmptyState icon="cloud-offline" title={t.ask.errorTitle} body={errorMsg} tone="danger">
+              {isAuthError ? (
+                <AccessibleButton
+                  label={t.scan.openSettingsButton}
+                  icon="settings"
+                  variant="primary"
+                  onPress={() => router.push('/settings')}
+                />
+              ) : null}
               {pendingFailedQuestion ? (
                 <AccessibleButton
                   label={t.ask.retryButton}
                   icon="refresh"
-                  variant="primary"
+                  variant={isAuthError ? 'secondary' : 'primary'}
                   onPress={() => void submitQuestion(pendingFailedQuestion)}
                 />
               ) : null}

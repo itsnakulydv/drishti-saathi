@@ -1,5 +1,15 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AccessibleButton } from '@/src/components/AccessibleButton';
 import { LanguageSelector } from '@/src/components/LanguageSelector';
@@ -8,6 +18,11 @@ import { StatusBadge } from '@/src/components/StatusBadge';
 import { useApp } from '@/src/context/AppContext';
 import { useScan } from '@/src/context/ScanContext';
 import { interpolate } from '@/src/i18n';
+import {
+  clearBackendAccessToken,
+  getBackendAccessToken,
+  saveBackendAccessToken,
+} from '@/src/services/localBackendAuth';
 import { announceForScreenReader, speakText } from '@/src/services/speech';
 import { MIN_TOUCH_TARGET, RADII, scaledFont, SPACING } from '@/src/theme/tokens';
 import { SpeechRateOption, TextScaleOption, ThemeMode } from '@/src/types/api';
@@ -19,6 +34,7 @@ export default function SettingsScreen() {
     settings,
     t,
     backendStatus,
+    backendAiMode,
     lastHealth,
     setThemeMode,
     setTextScale,
@@ -29,14 +45,58 @@ export default function SettingsScreen() {
   } = useApp();
   const { recentScans, clearHistory } = useScan();
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [tokenInput, setTokenInput] = useState('');
+  const [hasSavedToken, setHasSavedToken] = useState(false);
+  const [tokenFeedback, setTokenFeedback] = useState<string | null>(null);
 
   const config = getAppConfig();
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const existing = await getBackendAccessToken();
+      if (active) {
+        setHasSavedToken(Boolean(existing));
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveToken = async () => {
+    const trimmed = tokenInput.trim();
+    if (!trimmed) {
+      setTokenFeedback(t.settings.tokenEmptyError);
+      announceForScreenReader(t.settings.tokenEmptyError);
+      return;
+    }
+    await saveBackendAccessToken(trimmed);
+    setTokenInput('');
+    setHasSavedToken(true);
+    setTokenFeedback(t.settings.tokenSaved);
+    announceForScreenReader(t.settings.tokenSaved);
+  };
+
+  const handleClearToken = async () => {
+    await clearBackendAccessToken();
+    setTokenInput('');
+    setHasSavedToken(false);
+    setTokenFeedback(t.settings.tokenCleared);
+    announceForScreenReader(t.settings.tokenCleared);
+  };
 
   const handleCheckHealth = async () => {
     setCheckingHealth(true);
     const result = await refreshBackendHealth();
     setCheckingHealth(false);
-    announceForScreenReader(result.ok ? t.status.online : t.status.offline);
+    announceForScreenReader(
+      result.ok
+        ? result.aiMode === 'mock'
+          ? t.status.onlineMock
+          : t.status.online
+        : t.status.offline
+    );
   };
 
   const handleTestSpeech = () => {
@@ -199,7 +259,7 @@ export default function SettingsScreen() {
 
         {/* Backend connection & Demo Mode */}
         <SectionCard title={t.settings.backendSection} icon="server">
-          <StatusBadge status={backendStatus} />
+          <StatusBadge status={backendStatus} aiMode={backendAiMode} />
 
           <View
             style={[
@@ -241,6 +301,26 @@ export default function SettingsScreen() {
                     })}
               </Text>
             ) : null}
+            {lastHealth?.ok && lastHealth.aiMode ? (
+              <Text
+                style={[
+                  styles.healthDetail,
+                  {
+                    color:
+                      lastHealth.aiMode === 'mock' ? palette.warningText : palette.textSecondary,
+                    fontSize: scaledFont(13, settings.textScale),
+                  },
+                ]}
+              >
+                {`${t.settings.aiModeLabel}: ${
+                  lastHealth.aiMode === 'mock'
+                    ? t.settings.aiModeMock
+                    : lastHealth.model
+                      ? `${t.settings.aiModeLive} (${lastHealth.model})`
+                      : t.settings.aiModeLive
+                }`}
+              </Text>
+            ) : null}
           </View>
 
           <AccessibleButton
@@ -276,6 +356,95 @@ export default function SettingsScreen() {
               accessibilityLabel={t.settings.demoModeLabel}
               trackColor={{ false: palette.border, true: palette.demoBorder }}
               thumbColor="#FFFFFF"
+            />
+          </View>
+        </SectionCard>
+
+        {/* Development-only Local Backend Access Token */}
+        <SectionCard title={t.settings.tokenSection} icon="key">
+          <Text
+            style={[
+              styles.helperText,
+              { color: palette.textSecondary, fontSize: scaledFont(13, settings.textScale) },
+            ]}
+          >
+            {t.settings.tokenDesc}
+          </Text>
+
+          <Text
+            style={[
+              styles.tokenStatus,
+              {
+                color: hasSavedToken ? palette.successText : palette.textSecondary,
+                fontSize: scaledFont(13, settings.textScale),
+              },
+            ]}
+          >
+            {hasSavedToken
+              ? Platform.OS === 'web'
+                ? t.settings.tokenStatusConfiguredWeb
+                : t.settings.tokenStatusConfigured
+              : t.settings.tokenStatusNotSet}
+          </Text>
+
+          <TextInput
+            testID="settings-token-input"
+            value={tokenInput}
+            onChangeText={(val) => {
+              setTokenInput(val);
+              if (tokenFeedback) setTokenFeedback(null);
+            }}
+            placeholder={t.settings.tokenInputPlaceholder}
+            placeholderTextColor={palette.textSecondary}
+            accessibilityLabel={t.settings.tokenInputLabel}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[
+              styles.tokenInput,
+              {
+                color: palette.text,
+                backgroundColor: palette.background,
+                borderColor: palette.border,
+                fontSize: scaledFont(15, settings.textScale),
+              },
+            ]}
+          />
+
+          {tokenFeedback ? (
+            <Text
+              accessibilityRole="alert"
+              style={[
+                styles.tokenFeedback,
+                {
+                  color: palette.infoText,
+                  fontSize: scaledFont(13, settings.textScale),
+                },
+              ]}
+            >
+              {tokenFeedback}
+            </Text>
+          ) : null}
+
+          <View style={styles.tokenActions}>
+            <AccessibleButton
+              testID="settings-token-save"
+              label={t.settings.tokenSaveButton}
+              icon="save"
+              variant="primary"
+              fullWidth={false}
+              style={styles.tokenBtn}
+              onPress={() => void handleSaveToken()}
+            />
+            <AccessibleButton
+              testID="settings-token-clear"
+              label={t.settings.tokenClearButton}
+              icon="close-circle"
+              variant="secondary"
+              disabled={!hasSavedToken && !tokenInput}
+              fullWidth={false}
+              style={styles.tokenBtn}
+              onPress={() => void handleClearToken()}
             />
           </View>
         </SectionCard>
@@ -373,6 +542,26 @@ const styles = StyleSheet.create({
   healthDetail: {
     marginTop: 2,
     fontWeight: '700',
+  },
+  tokenStatus: {
+    fontWeight: '700',
+  },
+  tokenInput: {
+    borderWidth: 2,
+    borderRadius: RADII.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm + 2,
+    minHeight: MIN_TOUCH_TARGET,
+  },
+  tokenFeedback: {
+    fontWeight: '700',
+  },
+  tokenActions: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  tokenBtn: {
+    flex: 1,
   },
   safetyBody: {
     lineHeight: 22,

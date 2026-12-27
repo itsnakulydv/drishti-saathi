@@ -73,6 +73,77 @@ def test_cors_allows_configured_origin_and_blocks_unknown(client: TestClient) ->
     assert "access-control-allow-origin" not in disallowed.headers
 
 
+def test_cors_expo_web_headers_and_error_responses() -> None:
+    settings = Settings(AI_PROVIDER="mock", LOCAL_APP_TOKEN="secret-local-token")
+    app = create_app(settings=settings)
+    with TestClient(app) as tc:
+        # GET /health with allowed Expo Web origin
+        health_resp = tc.get("/health", headers={"Origin": "http://localhost:8081"})
+        assert health_resp.status_code == 200
+        assert health_resp.headers.get("access-control-allow-origin") == "http://localhost:8081"
+
+        # Preflight OPTIONS allows X-App-Token and Content-Type
+        preflight = tc.options(
+            "/analyze",
+            headers={
+                "Origin": "http://localhost:19006",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, X-App-Token",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == "http://localhost:19006"
+        allowed_headers = {
+            h.strip().lower()
+            for h in preflight.headers.get("access-control-allow-headers", "").split(",")
+            if h.strip()
+        }
+        assert {"content-type", "x-app-token"}.issubset(allowed_headers)
+
+        # 401 from RequestBoundaryMiddleware still includes CORS headers
+        r401 = tc.post(
+            "/ask",
+            headers={"Origin": "http://localhost:8081"},
+            json={"question": "Which room?", "language": "en", "context": {}},
+        )
+        assert r401.status_code == 401
+        assert r401.headers.get("access-control-allow-origin") == "http://localhost:8081"
+
+        # 413 from RequestBoundaryMiddleware still includes CORS headers
+        r413 = tc.post(
+            "/ask",
+            headers={
+                "Origin": "http://localhost:8081",
+                "X-App-Token": "secret-local-token",
+                "Content-Length": "70000",
+            },
+            content=b"{}",
+        )
+        assert r413.status_code == 413
+        assert r413.headers.get("access-control-allow-origin") == "http://localhost:8081"
+
+        # 422 from FastAPI validation still includes CORS headers
+        r422 = tc.post(
+            "/ask",
+            headers={
+                "Origin": "http://localhost:8081",
+                "X-App-Token": "secret-local-token",
+            },
+            json={"question": "Which room?", "language": "ru", "context": {}},
+        )
+        assert r422.status_code == 422
+        assert r422.headers.get("access-control-allow-origin") == "http://localhost:8081"
+
+        # Disallowed origin never receives Access-Control-Allow-Origin even on 401
+        evil_401 = tc.post(
+            "/ask",
+            headers={"Origin": "https://evil.example.com"},
+            json={"question": "Which room?", "language": "en", "context": {}},
+        )
+        assert evil_401.status_code == 401
+        assert "access-control-allow-origin" not in evil_401.headers
+
+
 def test_local_app_token_enforced_when_configured() -> None:
     settings = Settings(AI_PROVIDER="mock", LOCAL_APP_TOKEN="secret-local-token")
     app = create_app(settings=settings)

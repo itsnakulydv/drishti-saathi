@@ -7,6 +7,7 @@ import { ColorPalette, getPalette } from '@/src/theme/tokens';
 import {
   AppLanguage,
   AppSettings,
+  BackendAiMode,
   BackendStatus,
   HealthCheckResult,
   SpeechRateOption,
@@ -20,6 +21,7 @@ interface AppContextValue {
   palette: ColorPalette;
   t: TranslationKeys;
   backendStatus: BackendStatus;
+  backendAiMode: BackendAiMode | null;
   lastHealth: HealthCheckResult | null;
   setLanguage: (language: AppLanguage) => void;
   setThemeMode: (mode: ThemeMode) => void;
@@ -101,6 +103,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const palette = useMemo(() => getPalette(settings.themeMode), [settings.themeMode]);
   const t = useMemo(() => getTranslations(settings.language), [settings.language]);
   const backendStatus: BackendStatus = settings.demoMode ? 'demo' : liveStatus;
+  const backendAiMode: BackendAiMode | null = lastHealth?.ok ? (lastHealth.aiMode ?? null) : null;
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -109,6 +112,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       palette,
       t,
       backendStatus,
+      backendAiMode,
       lastHealth,
       setLanguage,
       setThemeMode,
@@ -124,6 +128,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       palette,
       t,
       backendStatus,
+      backendAiMode,
       lastHealth,
       setLanguage,
       setThemeMode,

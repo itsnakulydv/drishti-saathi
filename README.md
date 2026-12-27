@@ -21,9 +21,11 @@ This repository contains both:
 
 ```text
 drishti-saathi/
-├── .github/workflows/backend-ci.yml   # Windows CI (mock mode, 81 tests, pip check)
+├── .github/workflows/backend-ci.yml   # Windows CI (mock mode, 96 tests, pip check)
 ├── .gitignore
 ├── README.md
+├── scripts/
+│   └── dev.ps1                        # Unified Windows PowerShell 5.1 dev launcher (loopback & -Lan)
 ├── frontend/                          # React Native + Expo + TypeScript mobile app
 │   ├── app/                           # Expo Router screens (Home, Scan, Results, Ask, Settings)
 │   ├── src/
@@ -60,7 +62,7 @@ drishti-saathi/
     │       ├── antigravity_cli_provider.py  # Gemini Hydrogen via agy CLI (Path B: OCR + text)
     │       └── mock_provider.py       # Explicit mock provider for development & tests
     ├── docs/                          # Security, Privacy, AI Provider Status, Multilingual, Demo docs
-    ├── tests/                         # 81 automated security, regression, OCR, and language tests
+    ├── tests/                         # 96 automated security, regression, OCR, and language tests
     ├── .env.example
     ├── requirements.in
     ├── requirements.txt               # Hash-verified lockfile (pip-tools)
@@ -82,25 +84,37 @@ drishti-saathi/
 - **Explicit Demo Mode:** Clearly labelled **DEMO MODE — Sample Data** fallback when the backend is unavailable or enabled in Settings. Never disguised as live AI output.
 - **Safety Boundaries:** No API keys stored in frontend code; does not perform obstacle detection, face recognition, or navigation; never claims an environment is safe based on an image.
 
+### Unified Quick Start (Windows PowerShell 5.1)
+
+Launch both the backend (`AI_PROVIDER=mock`) and Expo frontend together without modifying tracked files:
+
+```powershell
+# Loopback (localhost:8000 + Expo)
+.\scripts\dev.ps1
+
+# LAN mode for physical phone testing (auto-detects private IPv4 + ephemeral LOCAL_APP_TOKEN)
+.\scripts\dev.ps1 -Lan
+```
+
 ### Frontend Quick Start
 
 ```powershell
 cd frontend
-npm install
+npm ci
 Copy-Item .env.example .env
 # Edit EXPO_PUBLIC_API_BASE_URL (use your PC LAN IP for Expo Go on a physical phone)
-npx expo start
+npx.cmd expo start
 ```
 
 Run checks and unit tests:
 
 ```powershell
 cd frontend
-npm run typecheck
-npm test
+npm.cmd run typecheck
+npm.cmd test
 ```
 
-See [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md) and [docs/TESTING.md](docs/TESTING.md) for full frontend integration and accessibility testing instructions.
+See [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md) and [docs/TESTING.md](docs/TESTING.md) for full frontend integration, `X-App-Token` Settings setup, and accessibility testing instructions.
 
 ---
 
@@ -117,9 +131,10 @@ See [backend/API_DOCS.md](backend/API_DOCS.md) for full request/response example
 
 ---
 
-## Supported Languages (2026 Ethnologue Top 10)
+## Supported Languages (Backend API vs. Frontend UI)
 
-`en` (English), `zh` (Mandarin Chinese Simplified), `hi` (Hindi Devanagari), `es` (Spanish `es-419`), `ar` (Standard Arabic, RTL), `fr` (French), `bn` (Bengali), `pt` (Portuguese `pt-BR`), `id` (Indonesian), `ur` (Urdu, RTL).
+- **Backend API (2026 Ethnologue Top 10)**: `en` (English), `zh` (Mandarin Chinese Simplified), `hi` (Hindi Devanagari), `es` (Spanish `es-419`), `ar` (Standard Arabic, RTL), `fr` (French), `bn` (Bengali), `pt` (Portuguese `pt-BR`), `id` (Indonesian), `ur` (Urdu, RTL).
+- **Frontend Mobile UI**: Currently supports **English (`en`)** and **Hindi (`hi`)** UI localization and TTS (`en-IN` / `hi-IN`).
 
 See [backend/docs/MULTILINGUAL_SUPPORT.md](backend/docs/MULTILINGUAL_SUPPORT.md) for script, font, RTL, and TTS details.
 
@@ -147,7 +162,7 @@ Run the offline test suite:
 
 ## Verified Capabilities vs. Current Limitations
 
-- **Verified (Backend)**: FastAPI REST API, ASGI pre-parse auth/body-size limits, Pillow image validation, 10-language registry, stateless `/ask`, explicit `MockProvider` across all 10 languages, and **81/81** automated tests.
+- **Verified (Backend)**: FastAPI REST API, ASGI pre-parse auth/body-size limits, Pillow image validation, 10-language registry, stateless `/ask`, explicit `MockProvider` across all 10 languages, and **96/96** automated tests.
 - **Verified (Frontend)**: Expo SDK 58 + React Native 0.88 + TypeScript compilation (`tsc --noEmit` exit 0), **14/14** Jest unit tests, and full web Metro bundle export (944 modules).
 - **Not Yet Verified on Host (Blocked without local binaries)**: Live Gemini Hydrogen inference via `agy` CLI and live multilingual OCR via Tesseract (`eng` + target language `.traineddata` packs) require installing and authenticating those tools locally. See [backend/docs/AI_PROVIDER_STATUS.md](backend/docs/AI_PROVIDER_STATUS.md).
 - **Privacy & Deployment**: Mock/demo modes are for development/testing only. Personal Antigravity CLI accounts must not be exposed as an unrestricted public multi-user backend.

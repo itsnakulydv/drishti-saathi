@@ -3,29 +3,40 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/src/context/AppContext';
 import { RADII, scaledFont, SPACING } from '@/src/theme/tokens';
-import { BackendStatus } from '@/src/types/api';
+import { BackendAiMode, BackendStatus } from '@/src/types/api';
 
 interface StatusBadgeProps {
   status: BackendStatus;
+  aiMode?: BackendAiMode | null;
   onPress?: () => void;
 }
 
 /**
  * Displays server status using icon + border + text label (never color alone).
  */
-export function StatusBadge({ status, onPress }: StatusBadgeProps) {
+export function StatusBadge({ status, aiMode, onPress }: StatusBadgeProps) {
   const { palette, settings, t } = useApp();
 
   const meta = (() => {
     switch (status) {
-      case 'online':
+      case 'online': {
+        if (aiMode === 'mock') {
+          return {
+            bg: palette.warningBg,
+            border: palette.warning,
+            fg: palette.warningText,
+            icon: 'warning' as const,
+            label: t.status.onlineMock,
+          };
+        }
         return {
           bg: palette.successBg,
           border: palette.success,
           fg: palette.successText,
           icon: 'checkmark-circle' as const,
-          label: t.status.online,
+          label: aiMode === 'antigravity_cli' ? t.status.onlineLive : t.status.online,
         };
+      }
       case 'offline':
         return {
           bg: palette.dangerBg,

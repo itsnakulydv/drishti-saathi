@@ -22,7 +22,7 @@ import {
 } from '@/src/theme/tokens';
 
 export default function HomeScreen() {
-  const { palette, settings, t, backendStatus, refreshBackendHealth } = useApp();
+  const { palette, settings, t, backendStatus, backendAiMode, refreshBackendHealth } = useApp();
   const { recentScans, activeScan, selectRecentScan, setActiveScan } = useScan();
 
   const hasScanContext = Boolean(activeScan || recentScans.length > 0);
@@ -57,7 +57,13 @@ export default function HomeScreen() {
   const handleRefreshStatus = () => {
     void (async () => {
       const result = await refreshBackendHealth();
-      announceForScreenReader(result.ok ? t.status.online : t.status.offline);
+      announceForScreenReader(
+        result.ok
+          ? result.aiMode === 'mock'
+            ? t.status.onlineMock
+            : t.status.online
+          : t.status.offline
+      );
     })();
   };
 
@@ -129,6 +135,7 @@ export default function HomeScreen() {
         <View style={styles.statusRow}>
           <StatusBadge
             status={backendStatus}
+            aiMode={backendAiMode}
             onPress={settings.demoMode ? () => router.push('/settings') : handleRefreshStatus}
           />
         </View>

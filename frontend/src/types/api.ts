@@ -90,15 +90,21 @@ export interface ScanResult {
   spokenResponse: string;
   uncertainty: string[];
   isDemo: boolean;
+  isBackendMock?: boolean;
   conversation: ConversationTurn[];
 }
 
 export type BackendStatus = 'checking' | 'online' | 'offline' | 'demo';
 
+export type BackendAiMode = 'mock' | 'antigravity_cli';
+
 export interface HealthCheckResult {
   ok: boolean;
   statusCode?: number;
   latencyMs?: number;
+  aiMode?: BackendAiMode;
+  model?: string | null;
+  status?: string;
   error?: string;
 }
 

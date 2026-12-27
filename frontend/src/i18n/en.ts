@@ -7,9 +7,17 @@ export const en = {
 
   status: {
     online: 'Server Online',
+    onlineMock: 'Server Online (Simulated AI)',
+    onlineLive: 'Server Online (Antigravity CLI)',
     offline: 'Server Offline',
     checking: 'Checking Server',
     demo: 'Demo Mode Active',
+  },
+
+  mockBackend: {
+    bannerTitle: 'SIMULATED BACKEND — Mock AI Mode',
+    bannerBody:
+      'The backend server is running in mock mode and returning simulated responses, not live AI analysis.',
   },
 
   demo: {
@@ -72,6 +80,9 @@ export const en = {
     errorTitle: 'Could not analyze image',
     offlineError:
       'Unable to reach the Drishti Saathi server. Check that the backend is running and your phone can reach it.',
+    authRequiredError:
+      'Local backend access token is missing or invalid. Open Settings -> Local Backend Access Token to enter it.',
+    openSettingsButton: 'Open Settings',
     timeoutError: 'The request took too long. Please try again with a clearer connection.',
     retryButton: 'Try Again',
     cameraError: 'Unable to capture a photo right now. Please try again or pick from gallery.',
@@ -150,6 +161,8 @@ export const en = {
     errorTitle: 'Could not answer question',
     offlineError:
       'Unable to reach the Drishti Saathi server to answer this question. Check your connection or try Demo Mode.',
+    authRequiredError:
+      'Local backend access token is missing or invalid. Open Settings -> Local Backend Access Token to enter it.',
     retryButton: 'Retry',
     backToResults: 'Back to Results',
     noScanTitle: 'No active scan context',
@@ -182,6 +195,22 @@ export const en = {
     checkingHealth: 'Checking...',
     healthOnline: 'Connected ({latency} ms)',
     healthOffline: 'Offline — {reason}',
+    aiModeLabel: 'Backend AI Mode',
+    aiModeMock: 'Simulated / Mock (not live AI)',
+    aiModeLive: 'Antigravity CLI',
+    tokenSection: 'Local Backend Access Token (Dev Only)',
+    tokenDesc:
+      'Optional development token sent as X-App-Token when the local or LAN backend requires authentication. Saved tokens are never displayed again.',
+    tokenInputLabel: 'Local Backend Access Token',
+    tokenInputPlaceholder: 'Enter local backend token',
+    tokenSaveButton: 'Save Token',
+    tokenClearButton: 'Clear Token',
+    tokenStatusConfigured: 'Status: Token saved on this device',
+    tokenStatusConfiguredWeb: 'Status: Token active for this web session',
+    tokenStatusNotSet: 'Status: No token saved',
+    tokenSaved: 'Local backend access token saved.',
+    tokenCleared: 'Local backend access token cleared.',
+    tokenEmptyError: 'Enter a token before saving.',
     demoModeLabel: 'Development Demo Mode',
     demoModeDesc:
       'Use clearly labelled sample responses when the backend is unavailable. Never represents real AI output.',
