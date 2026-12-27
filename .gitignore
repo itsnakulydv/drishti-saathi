@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
 
 # Python virtual environments & caches
 .venv/
@@ -15,11 +18,34 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Frontend / Node
+# Frontend / Node / Expo
 node_modules/
+frontend/node_modules/
+.expo/
+frontend/.expo/
+frontend/dist/
+frontend/dist-check/
+frontend/web-build/
+expo-env.d.ts
+frontend/expo-env.d.ts
+coverage/
+frontend/coverage/
+
+# Native mobile builds
+*.orig.*
+*.jks
+*.p8
+*.mobileprovision
+frontend/ios/
+frontend/android/
 
 # Logs, temporary uploads & local databases
 *.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+pnpm-debug.*
+.cache/
 logs/
 tmp/
 temp/
@@ -39,3 +65,5 @@ uploads/
 # OS & IDE noise
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/

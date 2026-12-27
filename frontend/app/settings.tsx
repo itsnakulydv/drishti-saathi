@@ -1,0 +1,380 @@
+import React, { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AccessibleButton } from '@/src/components/AccessibleButton';
+import { LanguageSelector } from '@/src/components/LanguageSelector';
+import { SectionCard } from '@/src/components/SectionCard';
+import { StatusBadge } from '@/src/components/StatusBadge';
+import { useApp } from '@/src/context/AppContext';
+import { useScan } from '@/src/context/ScanContext';
+import { interpolate } from '@/src/i18n';
+import { announceForScreenReader, speakText } from '@/src/services/speech';
+import { MIN_TOUCH_TARGET, RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import { SpeechRateOption, TextScaleOption, ThemeMode } from '@/src/types/api';
+import { getAppConfig } from '@/src/utils/config';
+
+export default function SettingsScreen() {
+  const {
+    palette,
+    settings,
+    t,
+    backendStatus,
+    lastHealth,
+    setThemeMode,
+    setTextScale,
+    setAutoSpeak,
+    setSpeechRate,
+    setDemoMode,
+    refreshBackendHealth,
+  } = useApp();
+  const { recentScans, clearHistory } = useScan();
+  const [checkingHealth, setCheckingHealth] = useState(false);
+
+  const config = getAppConfig();
+
+  const handleCheckHealth = async () => {
+    setCheckingHealth(true);
+    const result = await refreshBackendHealth();
+    setCheckingHealth(false);
+    announceForScreenReader(result.ok ? t.status.online : t.status.offline);
+  };
+
+  const handleTestSpeech = () => {
+    speakText(t.settings.testSpeechSample, {
+      language: settings.language,
+      rate: settings.speechRate,
+    });
+  };
+
+  const handleClearHistory = () => {
+    Alert.alert(
+      t.settings.clearHistoryConfirmTitle,
+      t.settings.clearHistoryConfirmBody,
+      [
+        { text: t.settings.cancel, style: 'cancel' },
+        {
+          text: t.settings.clear,
+          style: 'destructive',
+          onPress: () => {
+            void clearHistory();
+            announceForScreenReader(t.settings.historyCleared);
+          },
+        },
+      ]
+    );
+  };
+
+  const themeOptions: { value: ThemeMode; label: string }[] = [
+    { value: 'dark', label: t.settings.themeDark },
+    { value: 'light', label: t.settings.themeLight },
+  ];
+
+  const scaleOptions: { value: TextScaleOption; label: string }[] = [
+    { value: 'standard', label: t.settings.textStandard },
+    { value: 'large', label: t.settings.textLarge },
+    { value: 'extraLarge', label: t.settings.textExtraLarge },
+  ];
+
+  const rateOptions: { value: SpeechRateOption; label: string }[] = [
+    { value: 'slow', label: t.settings.rateSlow },
+    { value: 'normal', label: t.settings.rateNormal },
+    { value: 'fast', label: t.settings.rateFast },
+  ];
+
+  const renderSegmented = <T extends string>(
+    label: string,
+    options: { value: T; label: string }[],
+    current: T,
+    onSelect: (val: T) => void
+  ) => (
+    <View style={styles.optionGroup}>
+      <Text
+        style={[
+          styles.fieldLabel,
+          { color: palette.text, fontSize: scaledFont(15, settings.textScale) },
+        ]}
+      >
+        {label}
+      </Text>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+        style={[
+          styles.segmentTrack,
+          { backgroundColor: palette.background, borderColor: palette.border },
+        ]}
+      >
+        {options.map((opt) => {
+          const selected = current === opt.value;
+          return (
+            <Pressable
+              key={opt.value}
+              onPress={() => onSelect(opt.value)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected, checked: selected }}
+              style={[
+                styles.segmentItem,
+                {
+                  backgroundColor: selected ? palette.accent : 'transparent',
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  {
+                    color: selected ? palette.accentText : palette.text,
+                    fontSize: scaledFont(13, settings.textScale),
+                    fontWeight: selected ? '800' : '600',
+                  },
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['bottom', 'left', 'right']}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Display & Accessibility */}
+        <SectionCard title={t.settings.accessibilitySection} icon="contrast">
+          {renderSegmented(t.settings.themeLabel, themeOptions, settings.themeMode, setThemeMode)}
+          {renderSegmented(t.settings.textSizeLabel, scaleOptions, settings.textScale, setTextScale)}
+        </SectionCard>
+
+        {/* Language & Speech */}
+        <SectionCard title={t.settings.languageSection} icon="volume-high">
+          <LanguageSelector />
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchTextWrap}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { color: palette.text, fontSize: scaledFont(15, settings.textScale) },
+                ]}
+              >
+                {t.settings.autoSpeakLabel}
+              </Text>
+              <Text
+                style={[
+                  styles.helperText,
+                  { color: palette.textSecondary, fontSize: scaledFont(13, settings.textScale) },
+                ]}
+              >
+                {t.settings.autoSpeakDesc}
+              </Text>
+            </View>
+            <Switch
+              value={settings.autoSpeak}
+              onValueChange={setAutoSpeak}
+              accessibilityLabel={t.settings.autoSpeakLabel}
+              trackColor={{ false: palette.border, true: palette.accent }}
+              thumbColor={settings.themeMode === 'dark' ? '#FFFFFF' : '#FFFFFF'}
+            />
+          </View>
+
+          {renderSegmented(
+            t.settings.speechRateLabel,
+            rateOptions,
+            settings.speechRate,
+            setSpeechRate
+          )}
+
+          <AccessibleButton
+            label={t.settings.testSpeechButton}
+            icon="play-circle"
+            variant="secondary"
+            onPress={handleTestSpeech}
+          />
+        </SectionCard>
+
+        {/* Backend connection & Demo Mode */}
+        <SectionCard title={t.settings.backendSection} icon="server">
+          <StatusBadge status={backendStatus} />
+
+          <View
+            style={[
+              styles.urlBox,
+              { backgroundColor: palette.background, borderColor: palette.border },
+            ]}
+          >
+            <Text
+              style={[
+                styles.urlLabel,
+                { color: palette.textSecondary, fontSize: scaledFont(12, settings.textScale) },
+              ]}
+            >
+              {t.settings.configuredUrlLabel}
+            </Text>
+            <Text
+              selectable
+              style={[
+                styles.urlValue,
+                { color: palette.text, fontSize: scaledFont(14, settings.textScale) },
+              ]}
+            >
+              {config.apiBaseUrl}
+            </Text>
+            {lastHealth ? (
+              <Text
+                style={[
+                  styles.healthDetail,
+                  {
+                    color: lastHealth.ok ? palette.successText : palette.dangerText,
+                    fontSize: scaledFont(13, settings.textScale),
+                  },
+                ]}
+              >
+                {lastHealth.ok
+                  ? interpolate(t.settings.healthOnline, { latency: lastHealth.latencyMs ?? 0 })
+                  : interpolate(t.settings.healthOffline, {
+                      reason: lastHealth.error || 'Unreachable',
+                    })}
+              </Text>
+            ) : null}
+          </View>
+
+          <AccessibleButton
+            label={checkingHealth ? t.settings.checkingHealth : t.settings.checkHealthButton}
+            icon="sync"
+            variant="secondary"
+            loading={checkingHealth}
+            onPress={() => void handleCheckHealth()}
+          />
+
+          <View style={[styles.switchRow, { borderColor: palette.demoBorder }]}>
+            <View style={styles.switchTextWrap}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { color: palette.text, fontSize: scaledFont(15, settings.textScale) },
+                ]}
+              >
+                {t.settings.demoModeLabel}
+              </Text>
+              <Text
+                style={[
+                  styles.helperText,
+                  { color: palette.textSecondary, fontSize: scaledFont(13, settings.textScale) },
+                ]}
+              >
+                {t.settings.demoModeDesc}
+              </Text>
+            </View>
+            <Switch
+              value={settings.demoMode}
+              onValueChange={setDemoMode}
+              accessibilityLabel={t.settings.demoModeLabel}
+              trackColor={{ false: palette.border, true: palette.demoBorder }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        </SectionCard>
+
+        {/* Local data */}
+        <SectionCard title={t.settings.dataSection} icon="trash">
+          <AccessibleButton
+            label={interpolate(t.settings.clearHistoryButton, { count: recentScans.length })}
+            icon="trash-outline"
+            variant="danger"
+            disabled={recentScans.length === 0}
+            onPress={handleClearHistory}
+          />
+        </SectionCard>
+
+        {/* Scope & Safety notice */}
+        <SectionCard title={t.settings.safetySection} icon="shield-checkmark">
+          <Text
+            style={[
+              styles.safetyBody,
+              { color: palette.textSecondary, fontSize: scaledFont(14, settings.textScale) },
+            ]}
+          >
+            {t.settings.safetyBody}
+          </Text>
+        </SectionCard>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: SPACING.lg,
+    paddingBottom: SPACING.xxxl,
+    gap: SPACING.lg,
+  },
+  optionGroup: {
+    gap: SPACING.xs + 2,
+  },
+  fieldLabel: {
+    fontWeight: '700',
+  },
+  helperText: {
+    lineHeight: 19,
+    marginTop: 2,
+  },
+  segmentTrack: {
+    flexDirection: 'row',
+    borderWidth: 1.5,
+    borderRadius: RADII.md,
+    padding: 3,
+    gap: 3,
+  },
+  segmentItem: {
+    flex: 1,
+    minHeight: MIN_TOUCH_TARGET - 6,
+    borderRadius: RADII.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.xs,
+    paddingVertical: SPACING.xs,
+  },
+  segmentText: {
+    textAlign: 'center',
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.md,
+    borderTopWidth: 1,
+    paddingTop: SPACING.md,
+  },
+  switchTextWrap: {
+    flex: 1,
+  },
+  urlBox: {
+    borderWidth: 1.5,
+    borderRadius: RADII.md,
+    padding: SPACING.md,
+    gap: 4,
+  },
+  urlLabel: {
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  urlValue: {
+    fontWeight: '700',
+  },
+  healthDetail: {
+    marginTop: 2,
+    fontWeight: '700',
+  },
+  safetyBody: {
+    lineHeight: 22,
+  },
+});

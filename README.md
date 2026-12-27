@@ -10,17 +10,38 @@ AI-powered visual accessibility assistant for blind and low-vision people.
 
 **Drishti Saathi** is built around **Visual-to-Action Intelligence**: helping blind and low-vision users extract critical real-world details (room numbers, department names, timings, dates, prices, warnings) from notices, documents, and labels, and ask contextual follow-up questions in their preferred language.
 
-This repository currently contains the **stateless Python + FastAPI backend** (`backend/`).
+This repository contains both:
+- **`frontend/`** — Mobile application built with **React Native, Expo (SDK 58), TypeScript, and Expo Router**
+- **`backend/`** — Stateless **Python + FastAPI** backend
+- **`docs/`** — Shared frontend API integration and testing documentation
 
 ---
 
-## Backend Structure
+## Repository Structure
 
 ```text
 drishti-saathi/
 ├── .github/workflows/backend-ci.yml   # Windows CI (mock mode, 81 tests, pip check)
 ├── .gitignore
 ├── README.md
+├── frontend/                          # React Native + Expo + TypeScript mobile app
+│   ├── app/                           # Expo Router screens (Home, Scan, Results, Ask, Settings)
+│   ├── src/
+│   │   ├── components/                # High-contrast, accessible UI components
+│   │   ├── context/                   # App settings & scan history state
+│   │   ├── i18n/                      # English & Hindi dictionaries
+│   │   ├── services/                  # API client, Demo mode, Speech TTS, Voice input adapter, Storage
+│   │   ├── theme/                     # High-contrast dark/light tokens & text scaling
+│   │   ├── types/                     # Shared TypeScript API & domain models
+│   │   └── utils/                     # Config loader & detail categorization
+│   ├── __tests__/                     # Jest unit tests (14/14 passing)
+│   ├── assets/                        # App icons & splash assets
+│   ├── .env.example
+│   ├── app.json
+│   └── package.json
+├── docs/
+│   ├── API_INTEGRATION.md             # Frontend API contract & Expo Go networking guide
+│   └── TESTING.md                     # Automated & TalkBack/VoiceOver testing guide
 └── backend/
     ├── app/
     │   ├── main.py                    # FastAPI app, ASGI RequestBoundaryMiddleware, CORS, routes
@@ -49,6 +70,40 @@ drishti-saathi/
 
 ---
 
+## Frontend Mobile App (`frontend/`)
+
+### Key Features
+- **Accessible Home Screen:** Large Scan button, English/Hindi language toggle, backend health badge, Voice/Ask shortcut, and persistent Recent Scans (last 10 saved locally via AsyncStorage).
+- **Camera & Gallery Capture:** Permission handling with Settings shortcut, live camera preview (flash/flip controls), gallery picker, image preview with Retake & Analyze, and cancellable loading state.
+- **AI Results Screen:** Action summary, uncertainty warnings, categorized important details (dates, room numbers, prices, locations, instructions, phone numbers), visual description, and selectable extracted text.
+- **Voice Accessibility:** Automatic Hindi (`hi-IN`) and English (`en-IN`) speech output via `expo-speech` with Replay, Pause/Resume, and Stop controls. Follow-up voice input uses an Expo Go-compatible adapter (Web Speech API on web + accessible keyboard dictation guidance on native).
+- **Conversational Follow-up:** Contextual Q&A grounded in the active scan with quick suggestion chips, inline uncertainty warnings, and per-answer Read Aloud buttons.
+- **High-Contrast & Low-Vision Design:** High-contrast dark theme by default with light toggle, adjustable text scale (1.0x / 1.2x / 1.4x), large touch targets, haptic feedback, TalkBack/VoiceOver labels, and icons/text alongside color.
+- **Explicit Demo Mode:** Clearly labelled **DEMO MODE — Sample Data** fallback when the backend is unavailable or enabled in Settings. Never disguised as live AI output.
+- **Safety Boundaries:** No API keys stored in frontend code; does not perform obstacle detection, face recognition, or navigation; never claims an environment is safe based on an image.
+
+### Frontend Quick Start
+
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env
+# Edit EXPO_PUBLIC_API_BASE_URL (use your PC LAN IP for Expo Go on a physical phone)
+npx expo start
+```
+
+Run checks and unit tests:
+
+```powershell
+cd frontend
+npm run typecheck
+npm test
+```
+
+See [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md) and [docs/TESTING.md](docs/TESTING.md) for full frontend integration and accessibility testing instructions.
+
+---
+
 ## API Endpoints
 
 | Endpoint | Method | Purpose |
@@ -70,7 +125,7 @@ See [backend/docs/MULTILINGUAL_SUPPORT.md](backend/docs/MULTILINGUAL_SUPPORT.md)
 
 ---
 
-## Quick Start (Windows PowerShell)
+## Backend Quick Start (Windows PowerShell)
 
 ```powershell
 cd backend
@@ -92,6 +147,7 @@ Run the offline test suite:
 
 ## Verified Capabilities vs. Current Limitations
 
-- **Verified**: FastAPI REST API, ASGI pre-parse auth/body-size limits, Pillow image validation, 10-language registry, stateless `/ask`, explicit `MockProvider` across all 10 languages, and **81/81** automated tests.
+- **Verified (Backend)**: FastAPI REST API, ASGI pre-parse auth/body-size limits, Pillow image validation, 10-language registry, stateless `/ask`, explicit `MockProvider` across all 10 languages, and **81/81** automated tests.
+- **Verified (Frontend)**: Expo SDK 58 + React Native 0.88 + TypeScript compilation (`tsc --noEmit` exit 0), **14/14** Jest unit tests, and full web Metro bundle export (944 modules).
 - **Not Yet Verified on Host (Blocked without local binaries)**: Live Gemini Hydrogen inference via `agy` CLI and live multilingual OCR via Tesseract (`eng` + target language `.traineddata` packs) require installing and authenticating those tools locally. See [backend/docs/AI_PROVIDER_STATUS.md](backend/docs/AI_PROVIDER_STATUS.md).
-- **Privacy & Deployment**: Mock mode is for development/testing only. Personal Antigravity CLI accounts must not be exposed as an unrestricted public multi-user backend.
+- **Privacy & Deployment**: Mock/demo modes are for development/testing only. Personal Antigravity CLI accounts must not be exposed as an unrestricted public multi-user backend.

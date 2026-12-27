@@ -1,0 +1,65 @@
+{
+  "expo": {
+    "name": "Drishti Saathi",
+    "slug": "drishti-saathi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "drishtisaathi",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#050505",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.drishtisaathi.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Drishti Saathi uses your camera only when you choose to take a photo for visual reading and explanation.",
+        "NSPhotoLibraryUsageDescription": "Drishti Saathi accesses your photo library only when you select an image to read and explain."
+      }
+    },
+    "android": {
+      "package": "com.drishtisaathi.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#050505",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Drishti Saathi uses your camera only when you choose to take a photo for visual reading and explanation."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Drishti Saathi accesses your photos only when you choose an image to read and explain."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#050505",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
