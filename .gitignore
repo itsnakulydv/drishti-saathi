@@ -1,0 +1,41 @@
+# Environment variables (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend / Node
+node_modules/
+
+# Logs, temporary uploads & local databases
+*.log
+logs/
+tmp/
+temp/
+uploads/
+*.tmp
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+
+# Secrets & private keys
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS & IDE noise
+.DS_Store
+Thumbs.db

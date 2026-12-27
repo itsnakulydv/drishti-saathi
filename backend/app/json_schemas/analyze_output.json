@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "description",
+    "extracted_text",
+    "important_details",
+    "action_summary",
+    "spoken_response",
+    "uncertainty"
+  ],
+  "properties": {
+    "description": { "type": "string", "minLength": 1, "maxLength": 3000 },
+    "extracted_text": { "type": "string", "maxLength": 8000 },
+    "important_details": {
+      "type": "array",
+      "maxItems": 30,
+      "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+    },
+    "action_summary": { "type": "string", "minLength": 1, "maxLength": 1500 },
+    "spoken_response": { "type": "string", "minLength": 1, "maxLength": 1200 },
+    "uncertainty": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+    }
+  }
+}
