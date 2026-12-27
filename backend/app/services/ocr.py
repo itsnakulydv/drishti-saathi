@@ -19,6 +19,9 @@ from app.providers.base import ProviderTimeoutError, ProviderUnavailableError
 from app.schemas import Language
 
 _DEFAULT_OCR_TIMEOUT_SECONDS = 15
+_OCR_TESSERACT_CONFIG = "--psm 6"
+_OCR_UPSCALE_MIN_SIDE_THRESHOLD = 800
+_OCR_UPSCALE_MAX_DIM = 4096
 _TESSERACT_CMD_LOCK = threading.Lock()
 
 
@@ -28,6 +31,30 @@ class OCRResult:
 
     text: str
     has_readable_text: bool
+
+
+def _preprocess_for_ocr(img: Image.Image) -> Image.Image:
+    """Apply Devanagari-safe preprocessing: EXIF orient, grayscale, autocontrast, and 2x upscale for small images."""
+    transposed = ImageOps.exif_transpose(img)
+    base = transposed if transposed is not None else img
+    gray = base.convert("L")
+    if transposed is not None and transposed is not img:
+        transposed.close()
+
+    contrasted = ImageOps.autocontrast(gray, cutoff=1)
+    if contrasted is not gray:
+        gray.close()
+
+    width, height = contrasted.size
+    if (
+        min(width, height) < _OCR_UPSCALE_MIN_SIDE_THRESHOLD
+        and max(width, height) * 2 <= _OCR_UPSCALE_MAX_DIM
+    ):
+        upscaled = contrasted.resize((width * 2, height * 2), Image.Resampling.BICUBIC)
+        contrasted.close()
+        return upscaled
+
+    return contrasted
 
 
 def _is_readable_char(ch: str) -> bool:
@@ -96,28 +123,28 @@ class TesseractOCRService:
     def _extract_sync(self, image_bytes: bytes, ocr_lang: str) -> OCRResult:
         buf = BytesIO(image_bytes)
         img: Image.Image | None = None
+        processed: Image.Image | None = None
         try:
             img = Image.open(buf)
-            transposed = ImageOps.exif_transpose(img)
-            if transposed is not None and transposed is not img:
-                img.close()
-                img = transposed
+            processed = _preprocess_for_ocr(img)
             if self._tesseract_cmd:
                 with _TESSERACT_CMD_LOCK:
                     previous_cmd = pytesseract.pytesseract.tesseract_cmd
                     pytesseract.pytesseract.tesseract_cmd = self._tesseract_cmd
                     try:
                         raw_text = pytesseract.image_to_string(
-                            img,
+                            processed,
                             lang=ocr_lang,
+                            config=_OCR_TESSERACT_CONFIG,
                             timeout=self._timeout_seconds,
                         )
                     finally:
                         pytesseract.pytesseract.tesseract_cmd = previous_cmd
             else:
                 raw_text = pytesseract.image_to_string(
-                    img,
+                    processed,
                     lang=ocr_lang,
+                    config=_OCR_TESSERACT_CONFIG,
                     timeout=self._timeout_seconds,
                 )
         except TesseractNotFoundError as exc:
@@ -133,6 +160,8 @@ class TesseractOCRService:
                 f"Tesseract OCR timed out after {self._timeout_seconds:g}s."
             ) from exc
         finally:
+            if processed is not None and processed is not img:
+                processed.close()
             if img is not None:
                 img.close()
             buf.close()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import uuid
 from contextlib import asynccontextmanager
@@ -18,10 +19,20 @@ from PIL import Image
 from pytesseract import TesseractError, TesseractNotFoundError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.auth import OIDCVerifier, extract_bearer_token
 from app.config import Settings, get_settings
 from app.languages import list_language_specs
 from app.providers.antigravity_cli_provider import AntigravityCLIProvider
-from app.providers.base import ProviderError, VisionProvider
+from app.providers.base import (
+    ProviderAuthError,
+    ProviderError,
+    ProviderModelError,
+    ProviderRateLimitError,
+    ProviderTimeoutError,
+    ProviderUnavailableError,
+    VisionProvider,
+)
+from app.providers.gemini_byok_provider import GeminiBYOKProvider
 from app.providers.mock_provider import MockProvider
 from app.schemas import (
     AnalyzeResponse,
@@ -32,6 +43,8 @@ from app.schemas import (
     Language,
     LanguageOption,
     LanguagesResponse,
+    ProviderTestRequest,
+    ProviderTestResponse,
 )
 from app.security import (
     DEFAULT_AUTH_FAILURE_LIMIT_PER_MINUTE,
@@ -50,6 +63,8 @@ logger = logging.getLogger(__name__)
 
 _ANALYZE_MULTIPART_OVERHEAD_BYTES = 1024 * 1024  # 1 MB multipart boundary/field overhead
 _ASK_MIN_BODY_LIMIT_BYTES = 64 * 1024  # 64 KB ceiling for /ask JSON payloads
+_SAFE_MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_DEFAULT_BYOK_GEMINI_MODEL = "gemini-3.8-flash"
 
 
 class _PayloadTooLargeError(Exception):
@@ -64,10 +79,12 @@ class RequestBoundaryMiddleware:
         app: ASGIApp,
         settings: Settings,
         auth_failure_limiter: SlidingWindowRateLimiter,
+        oidc_verifier: OIDCVerifier | None = None,
     ) -> None:
         self.app = app
         self.settings = settings
         self.auth_failure_limiter = auth_failure_limiter
+        self.oidc_verifier = oidc_verifier or OIDCVerifier(settings)
         self._analyze_max_bytes = (
             settings.max_image_bytes + _ANALYZE_MULTIPART_OVERHEAD_BYTES
         )
@@ -87,11 +104,32 @@ class RequestBoundaryMiddleware:
             return
 
         path = scope.get("path", "")
-        if path not in {"/analyze", "/ask"}:
+        if path not in {"/analyze", "/ask", "/ai/provider/test"}:
             await self.app(scope, receive, send)
             return
 
-        if self.settings.LOCAL_APP_TOKEN:
+        if self.settings.AUTH_MODE == "oidc_jwt":
+            auth_raw = self._extract_header(scope, b"authorization")
+            auth_header = auth_raw.decode("utf-8", errors="replace")
+            client_host = get_scope_client_host(scope)
+            try:
+                bearer_token = extract_bearer_token(auth_header)
+                self.oidc_verifier.verify_token(bearer_token)
+            except HTTPException as exc:
+                if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+                    try:
+                        self.auth_failure_limiter.check(client_host)
+                    except HTTPException as rate_exc:
+                        await self._send_error(
+                            send,
+                            rate_exc.status_code,
+                            "Request error",
+                            str(rate_exc.detail),
+                        )
+                        return
+                await self._send_error(send, exc.status_code, "Request error", str(exc.detail))
+                return
+        elif self.settings.LOCAL_APP_TOKEN:
             token_bytes = self._extract_header(scope, b"x-app-token")
             if not constant_time_token_equals(token_bytes, self.settings.LOCAL_APP_TOKEN):
                 client_host = get_scope_client_host(scope)
@@ -263,7 +301,14 @@ def create_app(
         allow_origins=cfg.cors_origins_list,
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "X-App-Token"],
+        allow_headers=[
+            "Content-Type",
+            "X-App-Token",
+            "Authorization",
+            "X-AI-Provider",
+            "X-AI-Provider-Key",
+            "X-AI-Model",
+        ],
     )
 
     @application.exception_handler(ProviderError)
@@ -367,9 +412,13 @@ def create_app(
         rate_limiter: SlidingWindowRateLimiter = request.app.state.limiter
         auth_limiter: SlidingWindowRateLimiter = request.app.state.auth_failure_limiter
 
-        verify_local_app_access(request, app_cfg, rate_limiter, auth_limiter)
+        if app_cfg.AUTH_MODE == "dev_local_token":
+            verify_local_app_access(request, app_cfg, rate_limiter, auth_limiter)
+        else:
+            rate_limiter.check(get_client_host(request))
+        active_svc = _resolve_request_service(request, app_cfg, svc)
         validated_image = await validate_image_upload(image, app_cfg)
-        return await svc.analyze(image=validated_image, language=language)
+        return await active_svc.analyze(image=validated_image, language=language)
 
     @application.post("/ask", response_model=AskResponse)
     async def ask(request: Request, payload: AskRequest) -> AskResponse:
@@ -378,15 +427,193 @@ def create_app(
         rate_limiter: SlidingWindowRateLimiter = request.app.state.limiter
         auth_limiter: SlidingWindowRateLimiter = request.app.state.auth_failure_limiter
 
-        verify_local_app_access(request, app_cfg, rate_limiter, auth_limiter)
+        if app_cfg.AUTH_MODE == "dev_local_token":
+            verify_local_app_access(request, app_cfg, rate_limiter, auth_limiter)
+        else:
+            rate_limiter.check(get_client_host(request))
+        active_svc = _resolve_request_service(request, app_cfg, svc)
         sanitized_context = validate_ask_payload(payload, app_cfg)
-        return await svc.ask(
+        return await active_svc.ask(
             question=payload.question,
             context=sanitized_context,
             language=payload.language,
         )
 
+    @application.post("/ai/provider/test", response_model=ProviderTestResponse)
+    async def test_ai_provider(
+        request: Request,
+        payload: ProviderTestRequest | None = None,
+    ) -> ProviderTestResponse:
+        app_cfg: Settings = request.app.state.settings
+        rate_limiter: SlidingWindowRateLimiter = request.app.state.limiter
+        auth_limiter: SlidingWindowRateLimiter = request.app.state.auth_failure_limiter
+
+        if app_cfg.AUTH_MODE == "dev_local_token":
+            verify_local_app_access(request, app_cfg, rate_limiter, auth_limiter)
+        else:
+            rate_limiter.check(get_client_host(request))
+
+        _enforce_byok_transport(request, app_cfg)
+        req_payload = payload or ProviderTestRequest()
+        api_key = _validate_byok_api_key(request.headers.get("X-AI-Provider-Key"))
+        raw_model = req_payload.model if req_payload.model is not None else request.headers.get("X-AI-Model")
+        model = _validate_byok_model(raw_model)
+
+        byok_provider = GeminiBYOKProvider(
+            api_key=api_key,
+            model=model,
+            timeout_seconds=app_cfg.AI_TIMEOUT_SECONDS,
+        )
+        try:
+            result = await byok_provider.validate_connection()
+        except ProviderAuthError:
+            return ProviderTestResponse(
+                success=False,
+                provider=req_payload.provider,
+                status="invalid_api_key",
+                configured_model=model,
+                supported_models=[],
+                diagnostic_code="invalid_api_key",
+                message="Google Gemini rejected the API key.",
+            )
+        except ProviderRateLimitError:
+            return ProviderTestResponse(
+                success=False,
+                provider=req_payload.provider,
+                status="rate_limited",
+                configured_model=model,
+                supported_models=[],
+                diagnostic_code="rate_limited",
+                message="Google Gemini rate limit or quota exceeded for this key.",
+            )
+        except ProviderModelError:
+            return ProviderTestResponse(
+                success=False,
+                provider=req_payload.provider,
+                status="unsupported_model",
+                configured_model=model,
+                supported_models=[],
+                diagnostic_code="unsupported_model",
+                message="The requested Gemini model is not supported.",
+            )
+        except ProviderUnavailableError:
+            return ProviderTestResponse(
+                success=False,
+                provider=req_payload.provider,
+                status="provider_unavailable",
+                configured_model=model,
+                supported_models=[],
+                diagnostic_code="provider_unavailable",
+                message="Google Gemini API is currently unreachable.",
+            )
+        except (ProviderTimeoutError, ProviderError):
+            return ProviderTestResponse(
+                success=False,
+                provider=req_payload.provider,
+                status="connection_failed",
+                configured_model=model,
+                supported_models=[],
+                diagnostic_code="connection_failed",
+                message="Connection test to Google Gemini failed.",
+            )
+
+        if not result.get("connected"):
+            return ProviderTestResponse(
+                success=False,
+                provider=req_payload.provider,
+                status="unsupported_model",
+                configured_model=str(result.get("configured_model", model)),
+                supported_models=list(result.get("supported_models", [])),
+                diagnostic_code=str(result.get("diagnostic_code", "unsupported_model")),
+                message="Configured model is not available for generateContent with this API key.",
+            )
+
+        return ProviderTestResponse(
+            success=True,
+            provider=req_payload.provider,
+            status="connected",
+            configured_model=str(result.get("configured_model", model)),
+            supported_models=list(result.get("supported_models", [])),
+            diagnostic_code="connected",
+            message="Connected to Google Gemini.",
+        )
+
     return application
+
+
+def _enforce_byok_transport(request: Request, settings: Settings) -> None:
+    """Require HTTPS when BYOK API keys are sent to non-loopback hosts."""
+    if not settings.REQUIRE_HTTPS_FOR_BYOK_NON_LOOPBACK:
+        return
+    if request.url.scheme.lower() == "https":
+        return
+    hostname = (request.url.hostname or "").strip().lower()
+    is_loopback_url = hostname in {"127.0.0.1", "localhost", "::1"} or (
+        hostname == "testserver" and settings.is_loopback_host
+    )
+    if not is_loopback_url:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="HTTPS is required when sending BYOK API keys to non-loopback hosts.",
+        )
+
+
+def _validate_byok_api_key(raw_key: str | None) -> str:
+    """Validate BYOK API key format without ever echoing it in errors."""
+    if raw_key is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing X-AI-Provider-Key header.",
+        )
+    cleaned = raw_key.strip()
+    if len(cleaned) < 10 or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid X-AI-Provider-Key format.",
+        )
+    return cleaned
+
+
+def _validate_byok_model(raw_model: str | None) -> str:
+    """Validate optional BYOK model identifier against safe character rules."""
+    if raw_model is None or not raw_model.strip():
+        return _DEFAULT_BYOK_GEMINI_MODEL
+    cleaned = raw_model.strip()
+    if not _SAFE_MODEL_RE.match(cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid X-AI-Model identifier.",
+        )
+    return cleaned
+
+
+def _resolve_request_service(
+    request: Request,
+    settings: Settings,
+    default_service: AccessibilityService,
+) -> AccessibilityService:
+    """Return a request-scoped BYOK service when BYOK headers are sent, else default_service."""
+    raw_key = request.headers.get("X-AI-Provider-Key")
+    raw_provider = request.headers.get("X-AI-Provider")
+    if raw_key is None and raw_provider is None:
+        return default_service
+
+    _enforce_byok_transport(request, settings)
+    provider_name = (raw_provider or "google_gemini").strip()
+    if provider_name not in {"google_gemini"}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Unsupported X-AI-Provider value.",
+        )
+
+    api_key = _validate_byok_api_key(raw_key)
+    model = _validate_byok_model(request.headers.get("X-AI-Model"))
+    byok_provider = GeminiBYOKProvider(
+        api_key=api_key,
+        model=model,
+        timeout_seconds=settings.AI_TIMEOUT_SECONDS,
+    )
+    return AccessibilityService(byok_provider)
 
 
 def _get_installed_ocr_languages(ocr_service: Any, settings: Settings) -> set[str]:

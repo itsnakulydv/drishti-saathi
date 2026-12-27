@@ -16,6 +16,7 @@ interface ScanContextValue {
   selectRecentScan: (scanId: string) => ScanResult | null;
   appendConversationTurns: (scanId: string, turns: ConversationTurn[]) => void;
   clearHistory: () => Promise<void>;
+  resetDemoState: () => Promise<void>;
 }
 
 const ScanContext = createContext<ScanContextValue | null>(null);
@@ -84,6 +85,14 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
     await clearRecentScansStorage();
   }, []);
 
+  /**
+   * Safe Demo Reset: clears temporary demo scan and conversation state
+   * while preserving saved BYOK API keys and local backend access tokens.
+   */
+  const resetDemoState = useCallback(async () => {
+    await clearHistory();
+  }, [clearHistory]);
+
   const value = useMemo<ScanContextValue>(
     () => ({
       activeScan,
@@ -94,6 +103,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       selectRecentScan,
       appendConversationTurns,
       clearHistory,
+      resetDemoState,
     }),
     [
       activeScan,
@@ -103,6 +113,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       selectRecentScan,
       appendConversationTurns,
       clearHistory,
+      resetDemoState,
     ]
   );
 

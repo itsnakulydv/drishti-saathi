@@ -57,7 +57,14 @@
           "imageWidth": 96
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Drishti Saathi uses your microphone only when you choose to speak a follow-up question.",
+          "speechRecognitionPermission": "Drishti Saathi uses speech recognition only when you choose to dictate a follow-up question."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

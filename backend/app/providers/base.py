@@ -39,6 +39,24 @@ class ProviderResponseError(ProviderError):
     status_code = 502
 
 
+class ProviderAuthError(ProviderError):
+    """Raised when BYOK provider credentials are missing, invalid, or unauthorized (HTTP 401)."""
+
+    status_code = 401
+
+
+class ProviderRateLimitError(ProviderError):
+    """Raised when BYOK provider rate limit or quota is exceeded (HTTP 429)."""
+
+    status_code = 429
+
+
+class ProviderModelError(ProviderError):
+    """Raised when the requested model is invalid or unsupported (HTTP 400)."""
+
+    status_code = 400
+
+
 @dataclass(frozen=True)
 class ProviderHealth:
     """Non-quota-consuming readiness status for /health."""

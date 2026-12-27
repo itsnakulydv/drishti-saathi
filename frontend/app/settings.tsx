@@ -10,7 +10,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { AccessibleButton } from '@/src/components/AccessibleButton';
 import { LanguageSelector } from '@/src/components/LanguageSelector';
 import { SectionCard } from '@/src/components/SectionCard';
@@ -18,36 +20,76 @@ import { StatusBadge } from '@/src/components/StatusBadge';
 import { useApp } from '@/src/context/AppContext';
 import { useScan } from '@/src/context/ScanContext';
 import { interpolate } from '@/src/i18n';
+import { testAiProviderConnection } from '@/src/services/api';
+import {
+  clearByokKey,
+  DEFAULT_BYOK_MODEL,
+  getByokKey,
+  saveByokKey,
+} from '@/src/services/byokStorage';
 import {
   clearBackendAccessToken,
   getBackendAccessToken,
   saveBackendAccessToken,
 } from '@/src/services/localBackendAuth';
 import { announceForScreenReader, speakText } from '@/src/services/speech';
-import { MIN_TOUCH_TARGET, RADII, scaledFont, SPACING } from '@/src/theme/tokens';
-import { SpeechRateOption, TextScaleOption, ThemeMode } from '@/src/types/api';
+import {
+  BORDER_WIDTHS,
+  DOCK_TOUCH_TARGET,
+  FONT_FAMILIES,
+  MIN_TOUCH_TARGET,
+  RADII,
+  scaledFont,
+  SPACING,
+} from '@/src/theme/tokens';
+import {
+  ByokConnectionStatus,
+  ByokProviderId,
+  SpeechRateOption,
+  TextScaleOption,
+  ThemeMode,
+} from '@/src/types/api';
 import { getAppConfig } from '@/src/utils/config';
+
+const DEFAULT_GEMINI_MODELS = [DEFAULT_BYOK_MODEL, 'gemini-2.5-flash', 'gemini-2.5-pro'];
 
 export default function SettingsScreen() {
   const {
     palette,
     settings,
     t,
+    highContrast,
+    reducedMotion,
+    blueprintGrid,
     backendStatus,
     backendAiMode,
     lastHealth,
+    byokConfigured,
+    byokPrefs,
+    byokStatus,
     setThemeMode,
+    setHighContrast,
+    setReducedMotion,
+    setBlueprintGrid,
     setTextScale,
     setAutoSpeak,
     setSpeechRate,
     setDemoMode,
+    setByokStatus,
+    setByokPreferences,
+    refreshByokState,
     refreshBackendHealth,
   } = useApp();
-  const { recentScans, clearHistory } = useScan();
+  const { recentScans, clearHistory, resetDemoState } = useScan();
+  const [demoResetFeedback, setDemoResetFeedback] = useState<string | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
   const [hasSavedToken, setHasSavedToken] = useState(false);
   const [tokenFeedback, setTokenFeedback] = useState<string | null>(null);
+  const [byokKeyInput, setByokKeyInput] = useState('');
+  const [showByokKey, setShowByokKey] = useState(false);
+  const [byokFeedback, setByokFeedback] = useState<string | null>(null);
+  const [supportedModels, setSupportedModels] = useState<string[]>(DEFAULT_GEMINI_MODELS);
 
   const config = getAppConfig();
 
@@ -86,6 +128,100 @@ export default function SettingsScreen() {
     announceForScreenReader(t.settings.tokenCleared);
   };
 
+  const handleSaveByokKey = async () => {
+    const trimmed = byokKeyInput.trim();
+    if (!trimmed) {
+      setByokFeedback(t.byok.emptyKeyError);
+      announceForScreenReader(t.byok.emptyKeyError);
+      return;
+    }
+    await saveByokKey(trimmed);
+    setByokKeyInput('');
+    setShowByokKey(false);
+    await refreshByokState();
+    setByokStatus('connected');
+    setByokFeedback(t.byok.savedNotice);
+    announceForScreenReader(t.byok.savedNotice);
+  };
+
+  const handleRemoveByokKey = async () => {
+    await clearByokKey();
+    setByokKeyInput('');
+    setShowByokKey(false);
+    await refreshByokState();
+    setByokStatus('not_configured');
+    setByokFeedback(t.byok.removedNotice);
+    announceForScreenReader(t.byok.removedNotice);
+  };
+
+  const handleTestByokConnection = async () => {
+    const candidateKey = byokKeyInput.trim() || (await getByokKey()) || '';
+    if (!candidateKey) {
+      setByokFeedback(t.byok.emptyKeyError);
+      announceForScreenReader(t.byok.emptyKeyError);
+      return;
+    }
+
+    setByokStatus('testing');
+    setByokFeedback(null);
+    try {
+      const result = await testAiProviderConnection({
+        provider: byokPrefs.provider,
+        apiKey: candidateKey,
+        model: byokPrefs.model,
+      });
+      setByokStatus(result.status);
+      if (Array.isArray(result.supported_models) && result.supported_models.length > 0) {
+        const merged = Array.from(
+          new Set([byokPrefs.model, ...DEFAULT_GEMINI_MODELS, ...result.supported_models])
+        );
+        setSupportedModels(merged);
+      }
+      const statusText = t.byok.statuses[result.status] || result.status;
+      setByokFeedback(result.message || statusText);
+      announceForScreenReader(statusText);
+    } catch (err) {
+      const nextStatus: ByokConnectionStatus = 'connection_failed';
+      setByokStatus(nextStatus);
+      const msg = err instanceof Error ? err.message : t.byok.statuses.connection_failed;
+      setByokFeedback(msg);
+      announceForScreenReader(t.byok.statuses.connection_failed);
+    }
+  };
+
+  const getByokStatusTone = (status: ByokConnectionStatus) => {
+    switch (status) {
+      case 'connected':
+        return {
+          bg: palette.successBg,
+          border: palette.success,
+          fg: palette.successText,
+          icon: 'checkmark-circle' as const,
+        };
+      case 'testing':
+        return {
+          bg: palette.infoBg,
+          border: palette.info,
+          fg: palette.infoText,
+          icon: 'sync' as const,
+        };
+      case 'not_configured':
+        return {
+          bg: palette.surfaceElevated,
+          border: palette.borderStrong,
+          fg: palette.textSecondary,
+          icon: 'ellipse-outline' as const,
+        };
+      default:
+        return {
+          bg: palette.dangerBg,
+          border: palette.danger,
+          fg: palette.dangerText,
+          icon: 'alert-circle' as const,
+        };
+    }
+  };
+
   const handleCheckHealth = async () => {
     setCheckingHealth(true);
     const result = await refreshBackendHealth();
@@ -104,6 +240,12 @@ export default function SettingsScreen() {
       language: settings.language,
       rate: settings.speechRate,
     });
+  };
+
+  const handleSafeDemoReset = async () => {
+    await resetDemoState();
+    setDemoResetFeedback(t.settings.safeDemoResetDone);
+    announceForScreenReader(t.settings.safeDemoResetDone);
   };
 
   const handleClearHistory = () => {
@@ -133,6 +275,7 @@ export default function SettingsScreen() {
     { value: 'standard', label: t.settings.textStandard },
     { value: 'large', label: t.settings.textLarge },
     { value: 'extraLarge', label: t.settings.textExtraLarge },
+    { value: 'maximum', label: t.settings.textMaximum },
   ];
 
   const rateOptions: { value: SpeechRateOption; label: string }[] = [
@@ -208,6 +351,66 @@ export default function SettingsScreen() {
         <SectionCard title={t.settings.accessibilitySection} icon="contrast">
           {renderSegmented(t.settings.themeLabel, themeOptions, settings.themeMode, setThemeMode)}
           {renderSegmented(t.settings.textSizeLabel, scaleOptions, settings.textScale, setTextScale)}
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchTextWrap}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { color: palette.text, fontSize: scaledFont(15, settings.textScale) },
+                ]}
+              >
+                {t.settings.highContrastLabel}
+              </Text>
+            </View>
+            <Switch
+              value={highContrast}
+              onValueChange={setHighContrast}
+              accessibilityLabel={t.settings.highContrastLabel}
+              trackColor={{ false: palette.border, true: palette.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchTextWrap}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { color: palette.text, fontSize: scaledFont(15, settings.textScale) },
+                ]}
+              >
+                {t.settings.reducedMotionLabel}
+              </Text>
+            </View>
+            <Switch
+              value={reducedMotion}
+              onValueChange={setReducedMotion}
+              accessibilityLabel={t.settings.reducedMotionLabel}
+              trackColor={{ false: palette.border, true: palette.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+
+          <View style={[styles.switchRow, { borderColor: palette.border }]}>
+            <View style={styles.switchTextWrap}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { color: palette.text, fontSize: scaledFont(15, settings.textScale) },
+                ]}
+              >
+                {t.settings.blueprintGridLabel}
+              </Text>
+            </View>
+            <Switch
+              value={blueprintGrid}
+              onValueChange={setBlueprintGrid}
+              accessibilityLabel={t.settings.blueprintGridLabel}
+              trackColor={{ false: palette.border, true: palette.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
         </SectionCard>
 
         {/* Language & Speech */}
@@ -255,6 +458,229 @@ export default function SettingsScreen() {
             variant="secondary"
             onPress={handleTestSpeech}
           />
+        </SectionCard>
+
+        {/* AI Provider & API Key (BYOK) */}
+        <SectionCard title={t.byok.sectionTitle} icon="sparkles">
+          <Text
+            style={[
+              styles.helperText,
+              { color: palette.textSecondary, fontSize: scaledFont(13, settings.textScale) },
+            ]}
+          >
+            {t.byok.sectionDesc}
+          </Text>
+
+          {/* Status badge */}
+          {(() => {
+            const tone = getByokStatusTone(byokStatus);
+            const label = `${t.byok.statusLabel}: ${t.byok.statuses[byokStatus]}`;
+            return (
+              <View
+                accessible
+                accessibilityRole="text"
+                accessibilityLabel={label}
+                style={[
+                  styles.byokStatusPill,
+                  { backgroundColor: tone.bg, borderColor: tone.border },
+                ]}
+              >
+                <Ionicons name={tone.icon} size={16} color={tone.fg} />
+                <Text
+                  style={[
+                    styles.byokStatusText,
+                    { color: tone.fg, fontSize: scaledFont(13, settings.textScale) },
+                  ]}
+                >
+                  {label}
+                </Text>
+              </View>
+            );
+          })()}
+
+          {/* Provider selector */}
+          {renderSegmented<ByokProviderId>(
+            t.byok.providerLabel,
+            [{ value: 'google_gemini', label: t.byok.providerGoogleGemini }],
+            byokPrefs.provider,
+            (provider) => void setByokPreferences({ ...byokPrefs, provider })
+          )}
+
+          {/* Model selector */}
+          <View style={styles.optionGroup}>
+            <Text
+              style={[
+                styles.fieldLabel,
+                { color: palette.text, fontSize: scaledFont(15, settings.textScale) },
+              ]}
+            >
+              {t.byok.modelLabel}
+            </Text>
+            <View style={styles.modelChips}>
+              {supportedModels.slice(0, 6).map((modelId) => {
+                const selected = byokPrefs.model === modelId;
+                return (
+                  <Pressable
+                    key={modelId}
+                    onPress={() => void setByokPreferences({ ...byokPrefs, model: modelId })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t.byok.modelLabel}: ${modelId}`}
+                    accessibilityHint={modelId}
+                    accessibilityState={{ selected }}
+                    style={[
+                      styles.modelChip,
+                      {
+                        backgroundColor: selected ? palette.accent : palette.surfaceElevated,
+                        borderColor: palette.borderStrong,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.modelChipText,
+                        {
+                          color: selected ? palette.accentText : palette.text,
+                          fontFamily: FONT_FAMILIES.mono,
+                          fontSize: scaledFont(12, settings.textScale),
+                        },
+                      ]}
+                    >
+                      {modelId}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* API Key input + Show/Hide toggle */}
+          <View style={styles.byokInputRow}>
+            <TextInput
+              testID="settings-byok-input"
+              value={byokKeyInput}
+              onChangeText={(val) => {
+                setByokKeyInput(val);
+                if (byokFeedback) setByokFeedback(null);
+              }}
+              placeholder={t.byok.apiKeyPlaceholder}
+              placeholderTextColor={palette.textSecondary}
+              accessibilityLabel={t.byok.apiKeyLabel}
+              secureTextEntry={!showByokKey}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[
+                styles.tokenInput,
+                styles.byokInputFlex,
+                {
+                  color: palette.text,
+                  backgroundColor: palette.background,
+                  borderColor: palette.border,
+                  fontSize: scaledFont(15, settings.textScale),
+                },
+              ]}
+            />
+            <Pressable
+              testID="settings-byok-toggle-visibility"
+              onPress={() => setShowByokKey((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={showByokKey ? t.byok.hideKey : t.byok.showKey}
+              accessibilityHint={showByokKey ? t.byok.hideKey : t.byok.showKey}
+              accessibilityState={{ selected: showByokKey }}
+              style={[
+                styles.byokVisibilityBtn,
+                {
+                  backgroundColor: palette.surfaceElevated,
+                  borderColor: palette.borderStrong,
+                },
+              ]}
+            >
+              <Ionicons
+                name={showByokKey ? 'eye-off' : 'eye'}
+                size={20}
+                color={palette.text}
+              />
+            </Pressable>
+          </View>
+
+          {byokFeedback ? (
+            <Text
+              accessibilityRole="alert"
+              style={[
+                styles.tokenFeedback,
+                {
+                  color:
+                    byokStatus === 'connected' ? palette.successText : palette.infoText,
+                  fontSize: scaledFont(13, settings.textScale),
+                },
+              ]}
+            >
+              {byokFeedback}
+            </Text>
+          ) : null}
+
+          <AccessibleButton
+            testID="settings-byok-test"
+            label={
+              byokStatus === 'testing'
+                ? t.byok.testingConnection
+                : t.byok.testConnectionButton
+            }
+            icon="pulse"
+            variant="secondary"
+            loading={byokStatus === 'testing'}
+            onPress={() => void handleTestByokConnection()}
+          />
+
+          <View style={styles.tokenActions}>
+            <AccessibleButton
+              testID="settings-byok-save"
+              label={byokConfigured ? t.byok.replaceKeyButton : t.byok.saveKeyButton}
+              icon="save"
+              variant="primary"
+              fullWidth={false}
+              style={styles.tokenBtn}
+              onPress={() => void handleSaveByokKey()}
+            />
+            <AccessibleButton
+              testID="settings-byok-remove"
+              label={t.byok.removeKeyButton}
+              icon="trash"
+              variant="danger"
+              disabled={!byokConfigured && !byokKeyInput}
+              fullWidth={false}
+              style={styles.tokenBtn}
+              onPress={() => void handleRemoveByokKey()}
+            />
+          </View>
+
+          {Platform.OS === 'web' ? (
+            <View
+              accessible
+              accessibilityRole="text"
+              style={[
+                styles.byokNoticeBox,
+                { backgroundColor: palette.warningBg, borderColor: palette.warning },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.byokNoticeText,
+                  { color: palette.warningText, fontSize: scaledFont(12, settings.textScale) },
+                ]}
+              >
+                {t.byok.webMemoryWarning}
+              </Text>
+            </View>
+          ) : null}
+
+          <Text
+            style={[
+              styles.helperText,
+              { color: palette.textSecondary, fontSize: scaledFont(12, settings.textScale) },
+            ]}
+          >
+            {t.byok.billingDisclosure}
+          </Text>
         </SectionCard>
 
         {/* Backend connection & Demo Mode */}
@@ -454,11 +880,43 @@ export default function SettingsScreen() {
         {/* Local data */}
         <SectionCard title={t.settings.dataSection} icon="trash">
           <AccessibleButton
+            testID="settings-safe-demo-reset"
+            label={t.settings.safeDemoResetButton}
+            icon="refresh-circle"
+            variant="secondary"
+            onPress={() => void handleSafeDemoReset()}
+          />
+          <Text
+            style={[
+              styles.helperText,
+              { color: palette.textSecondary, fontSize: scaledFont(12, settings.textScale) },
+            ]}
+          >
+            {t.settings.safeDemoResetDesc}
+          </Text>
+          {demoResetFeedback ? (
+            <Text
+              accessibilityRole="alert"
+              style={[
+                styles.tokenFeedback,
+                { color: palette.successText, fontSize: scaledFont(13, settings.textScale) },
+              ]}
+            >
+              {demoResetFeedback}
+            </Text>
+          ) : null}
+          <AccessibleButton
             label={interpolate(t.settings.clearHistoryButton, { count: recentScans.length })}
             icon="trash-outline"
             variant="danger"
             disabled={recentScans.length === 0}
             onPress={handleClearHistory}
+          />
+          <AccessibleButton
+            label={t.settings.replayOnboarding}
+            icon="compass"
+            variant="secondary"
+            onPress={() => router.push('/onboarding')}
           />
         </SectionCard>
 
@@ -564,6 +1022,59 @@ const styles = StyleSheet.create({
   },
   tokenBtn: {
     flex: 1,
+  },
+  byokStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    borderWidth: BORDER_WIDTHS.thin,
+    borderRadius: RADII.pill,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs + 2,
+    gap: 6,
+  },
+  byokStatusText: {
+    fontWeight: '700',
+  },
+  modelChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.xs + 2,
+  },
+  modelChip: {
+    minHeight: DOCK_TOUCH_TARGET,
+    borderWidth: BORDER_WIDTHS.thin,
+    borderRadius: RADII.sm,
+    paddingHorizontal: SPACING.sm + 2,
+    justifyContent: 'center',
+  },
+  modelChipText: {
+    fontWeight: '700',
+  },
+  byokInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  byokInputFlex: {
+    flex: 1,
+  },
+  byokVisibilityBtn: {
+    minWidth: MIN_TOUCH_TARGET,
+    minHeight: MIN_TOUCH_TARGET,
+    borderWidth: BORDER_WIDTHS.thin,
+    borderRadius: RADII.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  byokNoticeBox: {
+    borderWidth: 1.5,
+    borderRadius: RADII.sm,
+    padding: SPACING.sm + 2,
+  },
+  byokNoticeText: {
+    lineHeight: 18,
+    fontWeight: '600',
   },
   safetyBody: {
     lineHeight: 22,

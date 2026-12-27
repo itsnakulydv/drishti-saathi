@@ -2,7 +2,15 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/src/context/AppContext';
-import { RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BORDER_WIDTHS,
+  FONT_FAMILIES,
+  getGalleryShadow,
+  RADII,
+  scaledFont,
+  SHADOW_OFFSETS,
+  SPACING,
+} from '@/src/theme/tokens';
 import { DetailCategory, ImportantDetail } from '@/src/types/api';
 
 const CATEGORY_ICONS: Record<DetailCategory, keyof typeof Ionicons.glyphMap> = {
@@ -26,6 +34,25 @@ export function DetailChip({ detail }: DetailChipProps) {
   const labelText = detail.label || categoryName;
   const icon = CATEGORY_ICONS[detail.category];
 
+  const pigmentColor = (() => {
+    switch (detail.category) {
+      case 'date':
+      case 'time':
+        return palette.cobalt;
+      case 'room':
+      case 'location':
+        return palette.emerald;
+      case 'price':
+        return palette.saffron;
+      case 'instruction':
+        return palette.vermilion;
+      case 'phone':
+        return palette.plum;
+      default:
+        return palette.accent;
+    }
+  })();
+
   return (
     <View
       accessible
@@ -37,18 +64,19 @@ export function DetailChip({ detail }: DetailChipProps) {
           backgroundColor: palette.surfaceElevated,
           borderColor: palette.borderStrong,
         },
+        getGalleryShadow(palette, SHADOW_OFFSETS.sm),
       ]}
     >
       <View
         style={[
           styles.iconWrap,
           {
-            backgroundColor: palette.accentMuted,
-            borderColor: palette.borderStrong,
+            backgroundColor: palette.background,
+            borderColor: pigmentColor,
           },
         ]}
       >
-        <Ionicons name={icon} size={20} color={palette.accent} />
+        <Ionicons name={icon} size={20} color={pigmentColor} />
       </View>
 
       <View style={styles.textWrap}>
@@ -57,7 +85,8 @@ export function DetailChip({ detail }: DetailChipProps) {
             styles.label,
             {
               color: palette.textSecondary,
-              fontSize: scaledFont(12, settings.textScale),
+              fontFamily: FONT_FAMILIES.mono,
+              fontSize: scaledFont(11, settings.textScale),
             },
           ]}
         >
@@ -68,6 +97,7 @@ export function DetailChip({ detail }: DetailChipProps) {
             styles.value,
             {
               color: palette.text,
+              fontFamily: FONT_FAMILIES.sans,
               fontSize: scaledFont(17, settings.textScale),
             },
           ]}
@@ -83,16 +113,16 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1.5,
+    borderWidth: BORDER_WIDTHS.thin,
     borderRadius: RADII.md,
     padding: SPACING.md,
     gap: SPACING.md,
   },
   iconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: RADII.md,
-    borderWidth: 1.5,
+    width: 44,
+    height: 44,
+    borderRadius: RADII.sm,
+    borderWidth: BORDER_WIDTHS.strong,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -100,8 +130,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   label: {
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontWeight: '700',
+    letterSpacing: 0.7,
     marginBottom: 2,
   },
   value: {

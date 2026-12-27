@@ -1,8 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/src/context/AppContext';
-import { RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BORDER_WIDTHS,
+  DOCK_TOUCH_TARGET,
+  FONT_FAMILIES,
+  getGalleryShadow,
+  getWebFocusStyle,
+  RADII,
+  scaledFont,
+  SHADOW_OFFSETS,
+  SPACING,
+} from '@/src/theme/tokens';
 
 interface SectionCardProps {
   title: string;
@@ -22,6 +32,7 @@ export function SectionCard({
   readAloudLabel,
 }: SectionCardProps) {
   const { palette, settings, t } = useApp();
+  const [listenFocused, setListenFocused] = useState(false);
 
   return (
     <View
@@ -29,26 +40,37 @@ export function SectionCard({
         styles.card,
         {
           backgroundColor: highlighted ? palette.accentMuted : palette.surface,
-          borderColor: highlighted ? palette.borderStrong : palette.border,
-          borderWidth: highlighted ? 2.5 : 1.5,
+          borderColor: highlighted ? palette.accent : palette.borderStrong,
+          borderWidth: BORDER_WIDTHS.strong,
         },
+        getGalleryShadow(palette, SHADOW_OFFSETS.md),
       ]}
     >
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <Ionicons
-            name={icon}
-            size={22}
-            color={highlighted ? palette.accent : palette.text}
-            style={styles.icon}
-          />
+          <View
+            style={[
+              styles.iconBadge,
+              {
+                backgroundColor: highlighted ? palette.accent : palette.surfaceElevated,
+                borderColor: palette.borderStrong,
+              },
+            ]}
+          >
+            <Ionicons
+              name={icon}
+              size={20}
+              color={highlighted ? palette.accentText : palette.text}
+            />
+          </View>
           <Text
             accessibilityRole="header"
             style={[
               styles.title,
               {
                 color: palette.text,
-                fontSize: scaledFont(17, settings.textScale),
+                fontFamily: FONT_FAMILIES.display,
+                fontSize: scaledFont(20, settings.textScale),
               },
             ]}
           >
@@ -59,22 +81,32 @@ export function SectionCard({
         {onReadAloud ? (
           <Pressable
             onPress={onReadAloud}
+            onFocus={() => setListenFocused(true)}
+            onBlur={() => setListenFocused(false)}
             accessibilityRole="button"
             accessibilityLabel={readAloudLabel || `${t.results.readSection}: ${title}`}
-            hitSlop={8}
+            accessibilityHint={t.results.readSection}
             style={({ pressed }) => [
               styles.listenBtn,
               {
                 backgroundColor: palette.surfaceElevated,
-                borderColor: palette.border,
-                opacity: pressed ? 0.75 : 1,
+                borderColor: palette.borderStrong,
+                opacity: pressed ? 0.8 : 1,
               },
+              getWebFocusStyle(palette, listenFocused),
             ]}
           >
-            <Ionicons name="volume-high" size={18} color={palette.accent} />
+            <Ionicons name="volume-high" size={20} color={palette.accent} />
           </Pressable>
         ) : null}
       </View>
+
+      <View
+        style={[
+          styles.rule,
+          { backgroundColor: highlighted ? palette.accent : palette.border },
+        ]}
+      />
 
       <View style={styles.body}>{children}</View>
     </View>
@@ -83,7 +115,7 @@ export function SectionCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: RADII.lg,
+    borderRadius: RADII.md,
     padding: SPACING.lg,
   },
   headerRow: {
@@ -97,19 +129,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    gap: SPACING.sm,
   },
-  icon: {
-    marginRight: SPACING.sm,
+  iconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.sm,
+    borderWidth: BORDER_WIDTHS.thin,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
-    fontWeight: '800',
+    fontWeight: '700',
     flexShrink: 1,
   },
+  rule: {
+    height: 1.5,
+    marginBottom: SPACING.md,
+    opacity: 0.35,
+  },
   listenBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: RADII.pill,
-    borderWidth: 1.5,
+    width: DOCK_TOUCH_TARGET,
+    height: DOCK_TOUCH_TARGET,
+    borderRadius: RADII.sm,
+    borderWidth: BORDER_WIDTHS.thin,
     alignItems: 'center',
     justifyContent: 'center',
   },

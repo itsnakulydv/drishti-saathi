@@ -126,10 +126,11 @@ See [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md) and [docs/TESTING.md](doc
 |---|---|---|
 | `/health` | `GET` | Service status and configured AI provider (`mock` or `antigravity_cli`) without consuming quota |
 | `/languages` | `GET` | Lists the 10 supported languages with locale, script, `ltr`/`rtl` direction, `tts_locale`, and live `ocr_available` status |
+| `/ai/provider/test` | `POST` | Validates a user-supplied BYOK API key (`X-AI-Provider-Key`) and model without storing the key |
 | `/analyze` | `POST` | Multipart image upload (`JPEG`/`PNG`/`WEBP`, max 10 MB, max 4096px) + `language` -> structured summary & `spoken_response` |
 | `/ask` | `POST` | Stateless contextual follow-up Q&A using client-supplied `context` |
 
-See [backend/API_DOCS.md](backend/API_DOCS.md) for full request/response examples.
+See [backend/API_DOCS.md](backend/API_DOCS.md) for full request/response examples, and [docs/BYOK_USER_GUIDE.md](docs/BYOK_USER_GUIDE.md) / [docs/BYOK_SECURITY_ARCHITECTURE.md](docs/BYOK_SECURITY_ARCHITECTURE.md) / [docs/BYOK_PROVIDER_INTEGRATION.md](docs/BYOK_PROVIDER_INTEGRATION.md) for Bring Your Own Key (Google Gemini) details.
 
 ---
 

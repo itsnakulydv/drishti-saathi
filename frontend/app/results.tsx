@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,12 +21,20 @@ import {
   SpeechStatus,
   stopSpeaking,
 } from '@/src/services/speech';
-import { MIN_TOUCH_TARGET, RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BORDER_WIDTHS,
+  DOCK_TOUCH_TARGET,
+  MIN_TOUCH_TARGET,
+  RADII,
+  scaledFont,
+  SPACING,
+} from '@/src/theme/tokens';
 
 export default function ResultsScreen() {
   const { palette, settings, t, backendAiMode } = useApp();
   const { activeScan } = useScan();
   const [speechStatus, setSpeechStatus] = useState<SpeechStatus>('idle');
+  const [extractedExpanded, setExtractedExpanded] = useState(false);
   const autoSpokenScanIdRef = useRef<string | null>(null);
 
   const handlePlaySummary = useCallback(() => {
@@ -231,7 +239,7 @@ export default function ResultsScreen() {
           </SectionCard>
         ) : null}
 
-        {/* Extracted text */}
+        {/* Expandable original extracted text */}
         <SectionCard
           title={t.results.extractedTextTitle}
           icon="document-text"
@@ -242,27 +250,60 @@ export default function ResultsScreen() {
           }
         >
           {activeScan.extractedText ? (
-            <View
-              style={[
-                styles.extractedBox,
-                {
-                  backgroundColor: palette.surfaceElevated,
-                  borderColor: palette.border,
-                },
-              ]}
-            >
-              <Text
-                selectable
+            <View style={styles.extractedWrap}>
+              <Pressable
+                onPress={() => setExtractedExpanded((prev) => !prev)}
+                accessibilityRole="button"
+                accessibilityLabel={t.results.extractedTextTitle}
+                accessibilityHint={t.results.extractedTextTitle}
+                accessibilityState={{ expanded: extractedExpanded }}
                 style={[
-                  styles.extractedText,
+                  styles.expandBtn,
                   {
-                    color: palette.text,
-                    fontSize: scaledFont(15, settings.textScale),
+                    backgroundColor: palette.surfaceElevated,
+                    borderColor: palette.borderStrong,
                   },
                 ]}
               >
-                {activeScan.extractedText}
-              </Text>
+                <Text
+                  style={[
+                    styles.expandBtnText,
+                    { color: palette.text, fontSize: scaledFont(14, settings.textScale) },
+                  ]}
+                >
+                  {t.results.extractedTextTitle}
+                </Text>
+                <Ionicons
+                  name={extractedExpanded ? 'chevron-up' : 'chevron-down'}
+                  size={18}
+                  color={palette.text}
+                />
+              </Pressable>
+
+              {extractedExpanded ? (
+                <View
+                  style={[
+                    styles.extractedBox,
+                    {
+                      backgroundColor: palette.surfaceElevated,
+                      borderColor: palette.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    selectable
+                    style={[
+                      styles.extractedText,
+                      {
+                        color: palette.text,
+                        fontSize: scaledFont(15, settings.textScale),
+                      },
+                    ]}
+                  >
+                    {activeScan.extractedText}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           ) : (
             <Text
@@ -370,6 +411,21 @@ const styles = StyleSheet.create({
   },
   detailsList: {
     gap: SPACING.sm,
+  },
+  extractedWrap: {
+    gap: SPACING.sm,
+  },
+  expandBtn: {
+    minHeight: DOCK_TOUCH_TARGET,
+    borderWidth: BORDER_WIDTHS.thin,
+    borderRadius: RADII.sm,
+    paddingHorizontal: SPACING.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  expandBtnText: {
+    fontWeight: '700',
   },
   extractedBox: {
     borderWidth: 1.5,

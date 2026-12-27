@@ -4,10 +4,12 @@ import {
   askFollowUpQuestion,
   buildScanContext,
   checkBackendHealth,
+  fetchSupportedLanguages,
   normalizeAnalyzeResponse,
   normalizeAskResponse,
 } from '@/src/services/api';
 import * as localBackendAuth from '@/src/services/localBackendAuth';
+import { AppLanguage } from '@/src/types/api';
 
 describe('API client contract', () => {
   const originalFetch = globalThis.fetch;
@@ -309,5 +311,132 @@ describe('API client contract', () => {
         { baseUrl: 'http://api.test:8000' }
       )
     ).rejects.toMatchObject({ code: 'AUTH_REQUIRED', statusCode: 401 });
+  });
+
+  test('fetchSupportedLanguages parses GET /languages response', async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        languages: [
+          {
+            code: 'en',
+            name: 'English',
+            native_name: 'English',
+            rank: 1,
+            locale: 'en-US',
+            script: 'Latn',
+            direction: 'ltr',
+            tts_locale: 'en-US',
+            ocr_available: false,
+          },
+          {
+            code: 'ar',
+            name: 'Standard Arabic',
+            native_name: 'العربية الفصحى',
+            rank: 5,
+            locale: 'ar',
+            script: 'Arab',
+            direction: 'rtl',
+            tts_locale: 'ar',
+            ocr_available: false,
+          },
+        ],
+      }),
+    }) as unknown as typeof fetch;
+
+    const langs = await fetchSupportedLanguages({ baseUrl: 'http://api.test:8000' });
+    expect(langs).toHaveLength(2);
+    expect(langs[1].code).toBe('ar');
+    expect(langs[1].direction).toBe('rtl');
+  });
+
+  test.each<AppLanguage>(['en', 'zh', 'hi', 'es', 'ar', 'fr', 'bn', 'pt', 'id', 'ur'])(
+    'analyzeImage and askFollowUpQuestion propagate %s language code',
+    async (lang) => {
+      jest.spyOn(localBackendAuth, 'getBackendAccessToken').mockResolvedValue(null);
+      let capturedAnalyzeLang: FormDataEntryValue | null = null;
+      let capturedAskLang = '';
+
+      globalThis.fetch = jest.fn().mockImplementation(async (url: string, init: RequestInit) => {
+        if (url.endsWith('/analyze')) {
+          capturedAnalyzeLang = (init.body as FormData).get('language');
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              language: lang,
+              description: 'Notice',
+              extracted_text: 'Room 204',
+              important_details: ['Room: 204'],
+              action_summary: 'Go to Room 204',
+              spoken_response: 'Go to Room 204',
+              uncertainty: [],
+            }),
+          };
+        }
+        capturedAskLang = JSON.parse(String(init.body)).language;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            answer: 'Room 204',
+            spoken_response: 'Room 204',
+            uncertainty: [],
+          }),
+        };
+      }) as unknown as typeof fetch;
+
+      const scan = await analyzeImage(
+        { uri: 'file:///test.jpg', fileName: 'test.jpg', mimeType: 'image/jpeg' },
+        lang,
+        { baseUrl: 'http://api.test:8000' }
+      );
+      expect(capturedAnalyzeLang).toBe(lang);
+      expect(scan.language).toBe(lang);
+
+      await askFollowUpQuestion('Which room?', lang, buildScanContext(scan), {
+        baseUrl: 'http://api.test:8000',
+      });
+      expect(capturedAskLang).toBe(lang);
+    }
+  );
+
+  test('analyzeImage and askFollowUpQuestion attach Authorization Bearer header when bearerToken is provided', async () => {
+    jest.spyOn(localBackendAuth, 'getBackendAccessToken').mockResolvedValue(null);
+    let capturedHeaders: Record<string, string> = {};
+
+    globalThis.fetch = jest.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      capturedHeaders = (init.headers || {}) as Record<string, string>;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          answer: 'Room 204.',
+          spoken_response: 'Go to Room 204.',
+          uncertainty: [],
+        }),
+      };
+    }) as unknown as typeof fetch;
+
+    await askFollowUpQuestion(
+      'Which room?',
+      'en',
+      {
+        description: 'Room 204',
+        extracted_text: '',
+        important_details: [],
+        action_summary: '',
+        uncertainty: [],
+        language: 'en',
+        conversation_history: [],
+      },
+      { baseUrl: 'http://api.test:8000', bearerToken: 'oidc-jwt-token' }
+    );
+    expect(capturedHeaders['Authorization']).toBe('Bearer oidc-jwt-token');
+    expect(capturedHeaders['X-App-Token']).toBeUndefined();
   });
 });

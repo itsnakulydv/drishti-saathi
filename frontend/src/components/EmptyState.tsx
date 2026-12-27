@@ -2,7 +2,15 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/src/context/AppContext';
-import { RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BORDER_WIDTHS,
+  FONT_FAMILIES,
+  getGalleryShadow,
+  RADII,
+  scaledFont,
+  SHADOW_OFFSETS,
+  SPACING,
+} from '@/src/theme/tokens';
 
 interface EmptyStateProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -40,8 +48,8 @@ export function EmptyState({
       default:
         return {
           bg: palette.surface,
-          border: palette.border,
-          icon: palette.textSecondary,
+          border: palette.borderStrong,
+          icon: palette.accent,
           text: palette.text,
         };
     }
@@ -55,16 +63,28 @@ export function EmptyState({
           backgroundColor: colors.bg,
           borderColor: colors.border,
         },
+        getGalleryShadow(palette, SHADOW_OFFSETS.md),
       ]}
     >
-      <Ionicons name={icon} size={36} color={colors.icon} style={styles.icon} />
+      <View
+        style={[
+          styles.iconFrame,
+          {
+            backgroundColor: palette.background,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Ionicons name={icon} size={32} color={colors.icon} />
+      </View>
       <Text
         accessibilityRole="header"
         style={[
           styles.title,
           {
             color: colors.text,
-            fontSize: scaledFont(18, settings.textScale),
+            fontFamily: FONT_FAMILIES.display,
+            fontSize: scaledFont(21, settings.textScale),
           },
         ]}
       >
@@ -75,6 +95,7 @@ export function EmptyState({
           styles.body,
           {
             color: tone === 'neutral' ? palette.textSecondary : colors.text,
+            fontFamily: FONT_FAMILIES.sans,
             fontSize: scaledFont(15, settings.textScale),
           },
         ]}
@@ -88,17 +109,22 @@ export function EmptyState({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 2,
-    borderStyle: 'solid',
-    borderRadius: RADII.lg,
+    borderWidth: BORDER_WIDTHS.strong,
+    borderRadius: RADII.md,
     padding: SPACING.xl,
     alignItems: 'center',
   },
-  icon: {
-    marginBottom: SPACING.sm,
+  iconFrame: {
+    width: 60,
+    height: 60,
+    borderRadius: RADII.sm,
+    borderWidth: BORDER_WIDTHS.strong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.md,
   },
   title: {
-    fontWeight: '800',
+    fontWeight: '700',
     textAlign: 'center',
     marginBottom: SPACING.xs,
   },

@@ -2,7 +2,15 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/src/context/AppContext';
-import { RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BORDER_WIDTHS,
+  FONT_FAMILIES,
+  getGalleryShadow,
+  RADII,
+  scaledFont,
+  SHADOW_OFFSETS,
+  SPACING,
+} from '@/src/theme/tokens';
 
 interface DemoBannerProps {
   compact?: boolean;
@@ -26,21 +34,18 @@ export function DemoBanner({ compact = false }: DemoBannerProps) {
           borderColor: palette.demoBorder,
           paddingVertical: compact ? SPACING.sm : SPACING.md,
         },
+        getGalleryShadow(palette, SHADOW_OFFSETS.sm),
       ]}
     >
       <View style={styles.headerRow}>
-        <Ionicons
-          name="flask"
-          size={20}
-          color={palette.demoText}
-          style={styles.icon}
-        />
+        <Ionicons name="flask" size={20} color={palette.demoText} />
         <Text
           style={[
             styles.title,
             {
               color: palette.demoText,
-              fontSize: scaledFont(14, settings.textScale),
+              fontFamily: FONT_FAMILIES.mono,
+              fontSize: scaledFont(13, settings.textScale),
             },
           ]}
         >
@@ -53,6 +58,7 @@ export function DemoBanner({ compact = false }: DemoBannerProps) {
             styles.body,
             {
               color: palette.demoText,
+              fontFamily: FONT_FAMILIES.sans,
               fontSize: scaledFont(13, settings.textScale),
             },
           ]}
@@ -66,7 +72,7 @@ export function DemoBanner({ compact = false }: DemoBannerProps) {
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: 2,
+    borderWidth: BORDER_WIDTHS.strong,
     borderStyle: 'dashed',
     borderRadius: RADII.md,
     paddingHorizontal: SPACING.md,
@@ -74,14 +80,12 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  icon: {
-    marginRight: SPACING.sm,
+    gap: SPACING.sm,
   },
   title: {
     fontWeight: '800',
     flexShrink: 1,
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   body: {
     marginTop: SPACING.xs,

@@ -2,7 +2,15 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/src/context/AppContext';
-import { RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BORDER_WIDTHS,
+  FONT_FAMILIES,
+  getGalleryShadow,
+  RADII,
+  scaledFont,
+  SHADOW_OFFSETS,
+  SPACING,
+} from '@/src/theme/tokens';
 
 interface MockBackendBannerProps {
   compact?: boolean;
@@ -28,21 +36,18 @@ export function MockBackendBanner({ compact = false }: MockBackendBannerProps) {
           borderColor: palette.warning,
           paddingVertical: compact ? SPACING.sm : SPACING.md,
         },
+        getGalleryShadow(palette, SHADOW_OFFSETS.sm),
       ]}
     >
       <View style={styles.headerRow}>
-        <Ionicons
-          name="warning"
-          size={20}
-          color={palette.warningText}
-          style={styles.icon}
-        />
+        <Ionicons name="warning" size={20} color={palette.warningText} />
         <Text
           style={[
             styles.title,
             {
               color: palette.warningText,
-              fontSize: scaledFont(14, settings.textScale),
+              fontFamily: FONT_FAMILIES.mono,
+              fontSize: scaledFont(13, settings.textScale),
             },
           ]}
         >
@@ -55,6 +60,7 @@ export function MockBackendBanner({ compact = false }: MockBackendBannerProps) {
             styles.body,
             {
               color: palette.warningText,
+              fontFamily: FONT_FAMILIES.sans,
               fontSize: scaledFont(13, settings.textScale),
             },
           ]}
@@ -68,21 +74,19 @@ export function MockBackendBanner({ compact = false }: MockBackendBannerProps) {
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: 2,
+    borderWidth: BORDER_WIDTHS.strong,
     borderRadius: RADII.md,
     paddingHorizontal: SPACING.md,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  icon: {
-    marginRight: SPACING.sm,
+    gap: SPACING.sm,
   },
   title: {
     fontWeight: '800',
     flexShrink: 1,
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   body: {
     marginTop: SPACING.xs,

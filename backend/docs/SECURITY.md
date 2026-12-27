@@ -2,7 +2,8 @@
 
 This document summarizes the security controls implemented in the Drishti Saathi backend (`backend/app/`).
 
-## 1. Fail-Closed LAN Binding & Local Access Token
+## 1. Fail-Closed LAN Binding, Local Access Token & Production OIDC Auth
+- **Production Auth (`ENVIRONMENT=production`, `app/auth.py`)**: Fails closed at startup unless `AUTH_MODE="oidc_jwt"`, `OIDC_ISSUER`/`OIDC_AUDIENCE`/`OIDC_JWKS_URL` are non-empty, `AI_PROVIDER != "mock"`, and `docs_enabled` is `False`. `OIDCVerifier` validates Bearer JWTs (`iss`, `aud`, `exp`, `nbf`, optional `scope`/`scp`) and fails closed with `503` if `PyJWT` is not installed or `401` on invalid/expired tokens.
 - **Loopback Default**: `HOST` defaults to `127.0.0.1`.
 - **Fail-Closed Startup**: `Settings.validate_lan_binding` (`app/config.py`) raises a `ValueError` at startup if `HOST` is non-loopback (e.g., `0.0.0.0`) and `LOCAL_APP_TOKEN` is empty or whitespace.
 - **Constant-Time UTF-8 Comparison**: `constant_time_token_equals` (`app/security.py`) encodes both the provided `X-App-Token` header and expected `LOCAL_APP_TOKEN` to UTF-8 bytes before calling `hmac.compare_digest`, supporting non-ASCII tokens without raising `TypeError` / HTTP 500.

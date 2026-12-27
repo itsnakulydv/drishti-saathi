@@ -12,7 +12,7 @@ from pytesseract import TesseractError, TesseractNotFoundError
 
 from app.config import Settings
 from app.providers.base import ProviderTimeoutError, ProviderUnavailableError
-from app.services.ocr import TesseractOCRService
+from app.services.ocr import TesseractOCRService, _preprocess_for_ocr
 from tests.conftest import make_image_bytes
 
 
@@ -82,8 +82,49 @@ def test_ocr_applies_exif_transpose() -> None:
         observed_sizes.append(pil_img.size)
         return "Room 204"
 
-    with patch("pytesseract.image_to_string", side_effect=fake_ocr):
+    with patch("pytesseract.image_to_string", side_effect=fake_ocr) as mock_ocr:
         result = asyncio.run(svc.extract_text(buf.getvalue()))
 
     assert result.has_readable_text is True
-    assert observed_sizes == [(20, 40)]
+    assert observed_sizes == [(40, 80)]
+    assert mock_ocr.call_args.kwargs["config"] == "--psm 6"
+
+
+def test_preprocess_for_ocr_grayscale_autocontrast_and_upscale() -> None:
+    # Low-contrast small RGB image (100x50) should become grayscale, stretched, and 2x upscaled
+    small_img = Image.new("RGB", (100, 50), color=(100, 100, 100))
+    for x in range(10):
+        for y in range(10):
+            small_img.putpixel((x, y), (150, 150, 150))
+
+    processed = _preprocess_for_ocr(small_img)
+    try:
+        assert processed.mode == "L"
+        assert processed.size == (200, 100)
+        lo, hi = processed.getextrema()
+        assert lo == 0
+        assert hi == 255
+    finally:
+        processed.close()
+        small_img.close()
+
+
+def test_preprocess_for_ocr_does_not_upscale_large_image() -> None:
+    large_img = Image.new("RGB", (900, 900), color=(200, 200, 200))
+    processed_large = _preprocess_for_ocr(large_img)
+    try:
+        assert processed_large.mode == "L"
+        assert processed_large.size == (900, 900)
+    finally:
+        processed_large.close()
+        large_img.close()
+
+    # Also skip upscale when max_dim * 2 > 4096 even if min_dim < 800
+    wide_img = Image.new("RGB", (3000, 400), color=(200, 200, 200))
+    processed_wide = _preprocess_for_ocr(wide_img)
+    try:
+        assert processed_wide.mode == "L"
+        assert processed_wide.size == (3000, 400)
+    finally:
+        processed_wide.close()
+        wide_img.close()

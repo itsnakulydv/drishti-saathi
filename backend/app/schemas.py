@@ -11,6 +11,16 @@ from app.languages import LanguageCode, TextDirection
 Language = LanguageCode
 AIMode = Literal["mock", "antigravity_cli"]
 HealthStatus = Literal["ok", "degraded"]
+ByokProvider = Literal["google_gemini"]
+ByokConnectionStatus = Literal[
+    "connected",
+    "invalid_api_key",
+    "quota_exceeded",
+    "rate_limited",
+    "provider_unavailable",
+    "unsupported_model",
+    "connection_failed",
+]
 
 ShortDetailItem = Annotated[str, Field(min_length=1, max_length=500)]
 
@@ -139,6 +149,29 @@ class ErrorResponse(BaseModel):
     success: bool = False
     error: str
     detail: str | None = None
+
+
+class ProviderTestRequest(BaseModel):
+    """Request body for POST /ai/provider/test (API key is passed only in header)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: ByokProvider = "google_gemini"
+    model: str | None = Field(default=None, max_length=64)
+
+
+class ProviderTestResponse(BaseModel):
+    """Safe connection test result for POST /ai/provider/test."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: bool
+    provider: ByokProvider
+    status: ByokConnectionStatus
+    configured_model: str
+    supported_models: list[str]
+    diagnostic_code: str
+    message: str
 
 
 class ModelAnalyzePayload(BaseModel):

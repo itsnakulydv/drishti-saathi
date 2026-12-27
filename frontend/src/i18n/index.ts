@@ -1,10 +1,26 @@
+import { ar } from '@/src/i18n/ar';
+import { bn } from '@/src/i18n/bn';
 import { en, TranslationKeys } from '@/src/i18n/en';
+import { es } from '@/src/i18n/es';
+import { fr } from '@/src/i18n/fr';
 import { hi } from '@/src/i18n/hi';
+import { id } from '@/src/i18n/id';
+import { pt } from '@/src/i18n/pt';
+import { ur } from '@/src/i18n/ur';
+import { zh } from '@/src/i18n/zh';
 import { AppLanguage } from '@/src/types/api';
 
 const DICTIONARIES: Record<AppLanguage, TranslationKeys> = {
   en,
+  zh,
   hi,
+  es,
+  ar,
+  fr,
+  bn,
+  pt,
+  id,
+  ur,
 };
 
 export function getTranslations(language: AppLanguage): TranslationKeys {

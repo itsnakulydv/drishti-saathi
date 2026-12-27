@@ -1,8 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/src/context/AppContext';
-import { RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BORDER_WIDTHS,
+  DOCK_TOUCH_TARGET,
+  FONT_FAMILIES,
+  getWebFocusStyle,
+  RADII,
+  scaledFont,
+  SPACING,
+} from '@/src/theme/tokens';
 import { BackendAiMode, BackendStatus } from '@/src/types/api';
 
 interface StatusBadgeProps {
@@ -16,6 +24,7 @@ interface StatusBadgeProps {
  */
 export function StatusBadge({ status, aiMode, onPress }: StatusBadgeProps) {
   const { palette, settings, t } = useApp();
+  const [focused, setFocused] = useState(false);
 
   const meta = (() => {
     switch (status) {
@@ -72,16 +81,18 @@ export function StatusBadge({ status, aiMode, onPress }: StatusBadgeProps) {
         {
           backgroundColor: meta.bg,
           borderColor: meta.border,
+          minHeight: onPress ? DOCK_TOUCH_TARGET : undefined,
         },
       ]}
     >
-      <Ionicons name={meta.icon} size={16} color={meta.fg} style={styles.icon} />
+      <Ionicons name={meta.icon} size={16} color={meta.fg} />
       <Text
         style={[
           styles.label,
           {
             color: meta.fg,
-            fontSize: scaledFont(13, settings.textScale),
+            fontFamily: FONT_FAMILIES.mono,
+            fontSize: scaledFont(12, settings.textScale),
           },
         ]}
       >
@@ -94,9 +105,16 @@ export function StatusBadge({ status, aiMode, onPress }: StatusBadgeProps) {
     return (
       <Pressable
         onPress={onPress}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         accessibilityRole="button"
         accessibilityLabel={`${meta.label}. Tap to refresh`}
-        style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+        accessibilityHint="Checks backend server connection status"
+        style={({ pressed }) => [
+          styles.pressableWrap,
+          { opacity: pressed ? 0.8 : 1 },
+          getWebFocusStyle(palette, focused),
+        ]}
       >
         {content}
       </Pressable>
@@ -111,19 +129,22 @@ export function StatusBadge({ status, aiMode, onPress }: StatusBadgeProps) {
 }
 
 const styles = StyleSheet.create({
+  pressableWrap: {
+    alignSelf: 'flex-start',
+    borderRadius: RADII.sm,
+  },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    borderWidth: 1.5,
-    borderRadius: RADII.pill,
+    borderWidth: BORDER_WIDTHS.strong,
+    borderRadius: RADII.sm,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.xs + 2,
-  },
-  icon: {
-    marginRight: 6,
+    gap: 6,
   },
   label: {
     fontWeight: '700',
+    letterSpacing: 0.3,
   },
 });

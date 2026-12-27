@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     OCR_TIMEOUT_SECONDS: int = Field(default=15, ge=1, le=120)
 
     # Network, access control, and rate limiting.
+    ENVIRONMENT: Literal["development", "production"] = "development"
+    AUTH_MODE: Literal["dev_local_token", "oidc_jwt"] = "dev_local_token"
+    OIDC_ISSUER: str = ""
+    OIDC_AUDIENCE: str = ""
+    OIDC_JWKS_URL: str = ""
+    OIDC_REQUIRED_SCOPE: str = ""
+    REQUIRE_HTTPS_FOR_BYOK_NON_LOOPBACK: bool = True
     HOST: str = "127.0.0.1"
     PORT: int = Field(default=8000, ge=1, le=65535)
     LOCAL_APP_TOKEN: str = ""
@@ -84,10 +91,35 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_lan_binding(self) -> "Settings":
         """Fail closed when binding to a non-loopback host without LOCAL_APP_TOKEN."""
-        if not self.is_loopback_host and not self.LOCAL_APP_TOKEN.strip():
+        if (
+            self.AUTH_MODE == "dev_local_token"
+            and not self.is_loopback_host
+            and not self.LOCAL_APP_TOKEN.strip()
+        ):
             raise ValueError(
                 "LOCAL_APP_TOKEN must be configured when binding HOST to a non-loopback address."
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_production_mode(self) -> "Settings":
+        """Fail closed in production unless OIDC JWT auth and non-mock AI are configured."""
+        if self.ENVIRONMENT != "production":
+            return self
+        if self.AUTH_MODE != "oidc_jwt":
+            raise ValueError("Production ENVIRONMENT requires AUTH_MODE='oidc_jwt'.")
+        if (
+            not self.OIDC_ISSUER.strip()
+            or not self.OIDC_AUDIENCE.strip()
+            or not self.OIDC_JWKS_URL.strip()
+        ):
+            raise ValueError(
+                "Production ENVIRONMENT requires non-empty OIDC_ISSUER, OIDC_AUDIENCE, and OIDC_JWKS_URL."
+            )
+        if self.AI_PROVIDER == "mock":
+            raise ValueError("Production ENVIRONMENT cannot use AI_PROVIDER='mock'.")
+        if self.ENABLE_DOCS is True:
+            raise ValueError("Production ENVIRONMENT cannot enable OpenAPI docs (ENABLE_DOCS=True).")
         return self
 
     @property
@@ -108,6 +140,8 @@ class Settings(BaseSettings):
     @property
     def docs_enabled(self) -> bool:
         """Return whether OpenAPI/Swagger docs should be exposed."""
+        if self.ENVIRONMENT == "production":
+            return False
         if self.ENABLE_DOCS is not None:
             return self.ENABLE_DOCS
         return self.is_loopback_host

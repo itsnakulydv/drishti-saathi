@@ -40,6 +40,7 @@ export default function AskScreen() {
   const { activeScan, appendConversationTurns } = useScan();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const inFlightRef = useRef(false);
 
   const [question, setQuestion] = useState('');
   const [sending, setSending] = useState(false);
@@ -51,11 +52,12 @@ export default function AskScreen() {
   const [isAuthError, setIsAuthError] = useState(false);
 
   const config = getAppConfig();
+  const voiceAvailability = voiceInputAdapter.getAvailability();
 
   useFocusEffect(
     useCallback(() => {
       return () => {
-        voiceInputAdapter.stop();
+        voiceInputAdapter.cancel();
         stopSpeaking(setSpeechStatus);
       };
     }, [])
@@ -79,8 +81,9 @@ export default function AskScreen() {
   const submitQuestion = async (rawQuestion: string, forceDemo = false) => {
     if (!activeScan) return;
     const trimmed = rawQuestion.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sending || inFlightRef.current) return;
 
+    inFlightRef.current = true;
     setErrorMsg(null);
     setIsAuthError(false);
     setPendingFailedQuestion(null);
@@ -131,6 +134,7 @@ export default function AskScreen() {
         setErrorMsg(t.ask.offlineError);
       }
     } finally {
+      inFlightRef.current = false;
       setSending(false);
     }
   };
@@ -158,8 +162,11 @@ export default function AskScreen() {
       onTranscript: (transcript) => {
         setQuestion(transcript);
       },
-      onError: () => {
-        setVoiceNotice(t.ask.voiceErrorNotice);
+      onError: (code) => {
+        if (code !== 'ABORTED') {
+          setVoiceNotice(t.ask.voiceErrorNotice);
+          announceForScreenReader(t.ask.voiceErrorNotice);
+        }
         setListening(false);
       },
       onEnd: () => {
@@ -434,7 +441,7 @@ export default function AskScreen() {
           ) : null}
 
           {/* Voice guidance / fallback notice */}
-          {voiceNotice ? (
+          {voiceNotice || !voiceAvailability.available ? (
             <View
               accessibilityRole="alert"
               style={[
@@ -452,7 +459,7 @@ export default function AskScreen() {
                   },
                 ]}
               >
-                {voiceNotice}
+                {voiceNotice || t.ask.voiceFallbackNotice}
               </Text>
             </View>
           ) : null}
@@ -518,16 +525,18 @@ export default function AskScreen() {
           />
 
           <View style={styles.composerActions}>
-            <AccessibleButton
-              testID="ask-voice-button"
-              label={listening ? t.ask.voiceStopButton : t.ask.voiceButton}
-              icon={listening ? 'mic-off' : 'mic'}
-              variant={listening ? 'danger' : 'secondary'}
-              minHeight={MIN_TOUCH_TARGET}
-              fullWidth={false}
-              style={styles.composerBtn}
-              onPress={handleToggleVoiceInput}
-            />
+            {voiceAvailability.available ? (
+              <AccessibleButton
+                testID="ask-voice-button"
+                label={listening ? t.ask.voiceStopButton : t.ask.voiceButton}
+                icon={listening ? 'mic-off' : 'mic'}
+                variant={listening ? 'danger' : 'secondary'}
+                minHeight={MIN_TOUCH_TARGET}
+                fullWidth={false}
+                style={styles.composerBtn}
+                onPress={handleToggleVoiceInput}
+              />
+            ) : null}
             <AccessibleButton
               testID="ask-send-button"
               label={t.ask.sendButton}

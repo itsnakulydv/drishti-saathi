@@ -1,8 +1,20 @@
-export type AppLanguage = 'en' | 'hi';
+export type AppLanguage =
+  | 'en'
+  | 'zh'
+  | 'hi'
+  | 'es'
+  | 'ar'
+  | 'fr'
+  | 'bn'
+  | 'pt'
+  | 'id'
+  | 'ur';
+
+export type TextDirection = 'ltr' | 'rtl';
 
 export type ThemeMode = 'dark' | 'light';
 
-export type TextScaleOption = 'standard' | 'large' | 'extraLarge';
+export type TextScaleOption = 'standard' | 'large' | 'extraLarge' | 'maximum';
 
 export type SpeechRateOption = 'slow' | 'normal' | 'fast';
 
@@ -22,6 +34,25 @@ export interface ImportantDetail {
   value: string;
   category: DetailCategory;
   raw: string;
+}
+
+/**
+ * Metadata for a supported language returned by GET /languages.
+ */
+export interface LanguageOption {
+  code: AppLanguage;
+  name: string;
+  native_name: string;
+  rank: number;
+  locale: string;
+  script: string;
+  direction: TextDirection;
+  tts_locale: string;
+  ocr_available: boolean;
+}
+
+export interface LanguagesApiResponse {
+  languages: LanguageOption[];
 }
 
 /**
@@ -98,6 +129,34 @@ export type BackendStatus = 'checking' | 'online' | 'offline' | 'demo';
 
 export type BackendAiMode = 'mock' | 'antigravity_cli';
 
+export type ByokProviderId = 'google_gemini';
+
+export type ByokConnectionStatus =
+  | 'not_configured'
+  | 'connected'
+  | 'invalid_api_key'
+  | 'quota_exceeded'
+  | 'rate_limited'
+  | 'provider_unavailable'
+  | 'unsupported_model'
+  | 'connection_failed'
+  | 'testing';
+
+export interface ByokPreferences {
+  provider: ByokProviderId;
+  model: string;
+}
+
+export interface ProviderTestResponse {
+  success: boolean;
+  provider: ByokProviderId;
+  status: Exclude<ByokConnectionStatus, 'not_configured' | 'testing'>;
+  configured_model: string;
+  supported_models: string[];
+  diagnostic_code: string;
+  message: string;
+}
+
 export interface HealthCheckResult {
   ok: boolean;
   statusCode?: number;
@@ -115,6 +174,10 @@ export interface AppSettings {
   autoSpeak: boolean;
   speechRate: SpeechRateOption;
   demoMode: boolean;
+  highContrast: boolean;
+  reducedMotion: boolean;
+  blueprintGrid: boolean;
+  onboardingCompleted: boolean;
 }
 
 export interface SelectedImageAsset {

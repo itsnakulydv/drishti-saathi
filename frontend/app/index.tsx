@@ -1,34 +1,48 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AccessibleButton } from '@/src/components/AccessibleButton';
+import { ArchitectureInspector } from '@/src/components/ArchitectureInspector';
 import { DemoBanner } from '@/src/components/DemoBanner';
 import { EmptyState } from '@/src/components/EmptyState';
+import { HeroStage3D } from '@/src/components/HeroStage3D';
 import { LanguageSelector } from '@/src/components/LanguageSelector';
+import { MockBackendBanner } from '@/src/components/MockBackendBanner';
 import { RecentScanItem } from '@/src/components/RecentScanItem';
+import { RoadmapAccordion } from '@/src/components/RoadmapAccordion';
 import { StatusBadge } from '@/src/components/StatusBadge';
 import { useApp } from '@/src/context/AppContext';
 import { useScan } from '@/src/context/ScanContext';
 import { interpolate } from '@/src/i18n';
 import { announceForScreenReader } from '@/src/services/speech';
 import {
+  BORDER_WIDTHS,
+  FONT_FAMILIES,
+  getGalleryShadow,
+  getWebFocusStyle,
   MIN_TOUCH_TARGET,
   PRIMARY_SCAN_HEIGHT,
   RADII,
   scaledFont,
+  SHADOW_OFFSETS,
   SPACING,
 } from '@/src/theme/tokens';
 
 export default function HomeScreen() {
   const { palette, settings, t, backendStatus, backendAiMode, refreshBackendHealth } = useApp();
   const { recentScans, activeScan, selectRecentScan, setActiveScan } = useScan();
+  const [settingsFocused, setSettingsFocused] = useState(false);
 
   const hasScanContext = Boolean(activeScan || recentScans.length > 0);
 
   const handleOpenScan = () => {
     router.push('/scan');
+  };
+
+  const handleOpenUpload = () => {
+    router.push('/scan?mode=upload');
   };
 
   const handleVoiceOrAsk = () => {
@@ -92,7 +106,8 @@ export default function HomeScreen() {
                     styles.appName,
                     {
                       color: palette.text,
-                      fontSize: scaledFont(26, settings.textScale),
+                      fontFamily: FONT_FAMILIES.display,
+                      fontSize: scaledFont(28, settings.textScale),
                     },
                   ]}
                 >
@@ -115,6 +130,8 @@ export default function HomeScreen() {
 
           <Pressable
             onPress={() => router.push('/settings')}
+            onFocus={() => setSettingsFocused(true)}
+            onBlur={() => setSettingsFocused(false)}
             accessibilityRole="button"
             accessibilityLabel={t.home.settingsButton}
             accessibilityHint={t.home.settingsHint}
@@ -122,9 +139,12 @@ export default function HomeScreen() {
               styles.settingsBtn,
               {
                 backgroundColor: palette.surface,
-                borderColor: palette.border,
+                borderColor: palette.borderStrong,
+                borderWidth: BORDER_WIDTHS.strong,
                 opacity: pressed ? 0.8 : 1,
               },
+              getGalleryShadow(palette, SHADOW_OFFSETS.sm),
+              getWebFocusStyle(palette, settingsFocused),
             ]}
           >
             <Ionicons name="settings-sharp" size={26} color={palette.text} />
@@ -140,8 +160,12 @@ export default function HomeScreen() {
           />
         </View>
 
-        {/* Prominent Demo Mode banner when toggled on in Settings */}
-        {settings.demoMode ? <DemoBanner compact /> : null}
+        {/* Prominent Demo Mode or Simulated Backend banner */}
+        {settings.demoMode ? (
+          <DemoBanner compact />
+        ) : backendAiMode === 'mock' ? (
+          <MockBackendBanner compact />
+        ) : null}
 
         {/* Language selector */}
         <LanguageSelector />
@@ -160,17 +184,43 @@ export default function HomeScreen() {
           style={styles.scanCta}
         />
 
-        {/* Secondary Voice / Follow-up interaction button */}
-        <AccessibleButton
-          testID="home-voice-button"
-          label={hasScanContext ? t.home.voiceButton : t.home.voiceButtonNoScan}
-          subtitle={hasScanContext ? t.home.voiceButtonHintWithScan : t.home.voiceButtonHintNoScan}
-          icon="mic"
-          iconSize={26}
-          variant="secondary"
-          minHeight={MIN_TOUCH_TARGET + 18}
-          onPress={handleVoiceOrAsk}
-        />
+        {/* Upload Image & Voice-First actions */}
+        <View style={styles.secondaryActionsRow}>
+          <AccessibleButton
+            testID="home-upload-button"
+            label={t.home.uploadButton}
+            subtitle={t.home.uploadButtonHint}
+            icon="images"
+            iconSize={24}
+            variant="secondary"
+            minHeight={MIN_TOUCH_TARGET + 18}
+            onPress={handleOpenUpload}
+            accessibilityHint={t.home.uploadButtonHint}
+            fullWidth={false}
+            style={styles.halfActionBtn}
+          />
+          <AccessibleButton
+            testID="home-voice-button"
+            label={hasScanContext ? t.home.voiceButton : t.home.voiceButtonNoScan}
+            subtitle={hasScanContext ? t.home.voiceButtonHintWithScan : t.home.voiceButtonHintNoScan}
+            icon="mic"
+            iconSize={24}
+            variant="secondary"
+            minHeight={MIN_TOUCH_TARGET + 18}
+            onPress={handleVoiceOrAsk}
+            fullWidth={false}
+            style={styles.halfActionBtn}
+          />
+        </View>
+
+        {/* Interactive 3D Bauhaus Aperture Stage */}
+        <HeroStage3D />
+
+        {/* Architecture Inspector & Honest Status Ledger */}
+        <ArchitectureInspector />
+
+        {/* 6-Phase Roadmap Accordion */}
+        <RoadmapAccordion />
 
         {/* Recent scans section */}
         <View style={styles.recentSection}>
@@ -281,7 +331,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   scanCta: {
-    borderRadius: RADII.xl,
+    borderRadius: RADII.md,
+  },
+  secondaryActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+  },
+  halfActionBtn: {
+    flex: 1,
+    minWidth: 160,
   },
   recentSection: {
     marginTop: SPACING.sm,

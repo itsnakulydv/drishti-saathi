@@ -1,10 +1,19 @@
 import React from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { AccessibleButton } from '@/src/components/AccessibleButton';
 import { useApp } from '@/src/context/AppContext';
 import { SpeechStatus } from '@/src/services/speech';
-import { MIN_TOUCH_TARGET, RADII, scaledFont, SPACING } from '@/src/theme/tokens';
-import { AccessibleButton } from '@/src/components/AccessibleButton';
+import {
+  BORDER_WIDTHS,
+  FONT_FAMILIES,
+  getGalleryShadow,
+  MIN_TOUCH_TARGET,
+  RADII,
+  scaledFont,
+  SHADOW_OFFSETS,
+  SPACING,
+} from '@/src/theme/tokens';
 
 interface SpeechControlBarProps {
   status: SpeechStatus;
@@ -44,8 +53,9 @@ export function SpeechControlBar({
         styles.container,
         {
           backgroundColor: palette.surface,
-          borderColor: status === 'speaking' ? palette.accent : palette.border,
+          borderColor: status === 'speaking' ? palette.accent : palette.borderStrong,
         },
+        getGalleryShadow(palette, SHADOW_OFFSETS.md),
       ]}
     >
       <View style={styles.statusRow} accessible accessibilityRole="text">
@@ -53,14 +63,14 @@ export function SpeechControlBar({
           name={statusIcon}
           size={20}
           color={status === 'speaking' ? palette.accent : palette.textSecondary}
-          style={styles.statusIcon}
         />
         <Text
           style={[
             styles.statusLabel,
             {
               color: palette.text,
-              fontSize: scaledFont(14, settings.textScale),
+              fontFamily: FONT_FAMILIES.mono,
+              fontSize: scaledFont(13, settings.textScale),
             },
           ]}
         >
@@ -121,17 +131,15 @@ export function SpeechControlBar({
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: 2,
-    borderRadius: RADII.lg,
+    borderWidth: BORDER_WIDTHS.strong,
+    borderRadius: RADII.md,
     padding: SPACING.md,
     gap: SPACING.sm,
   },
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  statusIcon: {
-    marginRight: SPACING.xs + 2,
+    gap: SPACING.xs + 2,
   },
   statusLabel: {
     fontWeight: '700',

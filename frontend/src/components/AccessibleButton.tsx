@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -12,7 +12,17 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/src/context/AppContext';
-import { MIN_TOUCH_TARGET, RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BORDER_WIDTHS,
+  FONT_FAMILIES,
+  getGalleryShadow,
+  getWebFocusStyle,
+  MIN_TOUCH_TARGET,
+  RADII,
+  scaledFont,
+  SHADOW_OFFSETS,
+  SPACING,
+} from '@/src/theme/tokens';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'demo';
 
@@ -38,7 +48,7 @@ export function AccessibleButton({
   onPress,
   variant = 'primary',
   icon,
-  iconSize = 24,
+  iconSize = 22,
   disabled = false,
   loading = false,
   minHeight = MIN_TOUCH_TARGET + 4,
@@ -48,7 +58,11 @@ export function AccessibleButton({
   testID,
 }: AccessibleButtonProps) {
   const { palette, settings } = useApp();
+  const [focused, setFocused] = useState(false);
   const isDisabled = disabled || loading;
+  const reducedMotion = Boolean(
+    (settings as unknown as { reducedMotion?: boolean }).reducedMotion
+  );
 
   const colors = (() => {
     if (isDisabled) {
@@ -62,7 +76,7 @@ export function AccessibleButton({
       case 'primary':
         return {
           bg: palette.accent,
-          border: palette.accent,
+          border: palette.borderStrong,
           fg: palette.accentText,
         };
       case 'secondary':
@@ -104,11 +118,15 @@ export function AccessibleButton({
     onPress();
   };
 
+  const hasShadow = !isDisabled && variant !== 'ghost';
+
   return (
     <Pressable
       testID={testID}
       onPress={handlePress}
       disabled={isDisabled}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       accessibilityRole="button"
       accessibilityLabel={subtitle ? `${label}. ${subtitle}` : label}
       accessibilityHint={accessibilityHint}
@@ -119,19 +137,29 @@ export function AccessibleButton({
           minHeight,
           backgroundColor: colors.bg,
           borderColor: colors.border,
-          borderWidth: variant === 'ghost' ? 1.5 : 2,
-          opacity: pressed ? 0.85 : 1,
-          transform: [{ scale: pressed ? 0.985 : 1 }],
+          borderWidth: variant === 'ghost' ? BORDER_WIDTHS.thin : BORDER_WIDTHS.strong,
+          opacity: pressed && !isDisabled ? 0.92 : 1,
+          transform:
+            pressed && !isDisabled && !reducedMotion
+              ? [{ translateX: 2 }, { translateY: 2 }]
+              : [],
           width: fullWidth ? '100%' : undefined,
         },
+        hasShadow
+          ? getGalleryShadow(
+              palette,
+              pressed && !reducedMotion ? SHADOW_OFFSETS.sm : SHADOW_OFFSETS.md
+            )
+          : undefined,
+        getWebFocusStyle(palette, focused),
         style,
       ]}
     >
       <View style={styles.contentRow}>
         {loading ? (
-          <ActivityIndicator size="small" color={colors.fg} style={styles.icon} />
+          <ActivityIndicator size="small" color={colors.fg} />
         ) : icon ? (
-          <Ionicons name={icon} size={iconSize} color={colors.fg} style={styles.icon} />
+          <Ionicons name={icon} size={iconSize} color={colors.fg} />
         ) : null}
         <View style={styles.textWrap}>
           <Text
@@ -139,6 +167,7 @@ export function AccessibleButton({
               styles.label,
               {
                 color: colors.fg,
+                fontFamily: FONT_FAMILIES.sans,
                 fontSize: scaledFont(17, settings.textScale),
               },
             ]}
@@ -151,6 +180,7 @@ export function AccessibleButton({
                 styles.subtitle,
                 {
                   color: colors.fg,
+                  fontFamily: FONT_FAMILIES.sans,
                   fontSize: scaledFont(13, settings.textScale),
                 },
               ]}
@@ -166,7 +196,7 @@ export function AccessibleButton({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: RADII.lg,
+    borderRadius: RADII.md,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     justifyContent: 'center',
@@ -176,9 +206,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  icon: {
-    marginRight: SPACING.sm,
+    gap: SPACING.sm,
   },
   textWrap: {
     alignItems: 'center',
@@ -187,6 +215,7 @@ const styles = StyleSheet.create({
   label: {
     fontWeight: '700',
     textAlign: 'center',
+    letterSpacing: 0.2,
   },
   subtitle: {
     marginTop: 2,

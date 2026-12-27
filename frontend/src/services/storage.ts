@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppSettings, ScanResult } from '@/src/types/api';
+import { isSupportedLanguage } from '@/src/i18n/languages';
+import { AppSettings, ScanResult, TextScaleOption } from '@/src/types/api';
 
 const SETTINGS_KEY = '@drishti_saathi/settings_v1';
 const RECENT_SCANS_KEY = '@drishti_saathi/recent_scans_v1';
@@ -7,31 +8,53 @@ export const MAX_RECENT_SCANS = 10;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'en',
-  themeMode: 'dark',
+  themeMode: 'light',
   textScale: 'standard',
   autoSpeak: true,
   speechRate: 'normal',
   demoMode: false,
+  highContrast: false,
+  reducedMotion: false,
+  blueprintGrid: false,
+  onboardingCompleted: false,
 };
+
+function parseTextScale(value: unknown): TextScaleOption {
+  if (
+    value === 'large' ||
+    value === 'extraLarge' ||
+    value === 'maximum' ||
+    value === 'standard'
+  ) {
+    return value;
+  }
+  return 'standard';
+}
 
 export async function loadSettings(): Promise<AppSettings> {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    const highContrast =
+      typeof parsed.highContrast === 'boolean'
+        ? parsed.highContrast
+        : parsed.themeMode === 'dark';
+
     return {
-      language: parsed.language === 'hi' ? 'hi' : 'en',
-      themeMode: parsed.themeMode === 'light' ? 'light' : 'dark',
-      textScale:
-        parsed.textScale === 'large' || parsed.textScale === 'extraLarge'
-          ? parsed.textScale
-          : 'standard',
+      language: isSupportedLanguage(parsed.language) ? parsed.language : 'en',
+      themeMode: highContrast ? 'dark' : parsed.themeMode === 'dark' ? 'dark' : 'light',
+      textScale: parseTextScale(parsed.textScale),
       autoSpeak: typeof parsed.autoSpeak === 'boolean' ? parsed.autoSpeak : true,
       speechRate:
         parsed.speechRate === 'slow' || parsed.speechRate === 'fast'
           ? parsed.speechRate
           : 'normal',
       demoMode: parsed.demoMode === true,
+      highContrast,
+      reducedMotion: parsed.reducedMotion === true,
+      blueprintGrid: parsed.blueprintGrid === true,
+      onboardingCompleted: parsed.onboardingCompleted === true,
     };
   } catch {
     return DEFAULT_SETTINGS;

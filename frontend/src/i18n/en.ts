@@ -4,6 +4,42 @@ export const en = {
   languageLabel: 'Language',
   english: 'English',
   hindi: 'हिन्दी',
+  languageSearchPlaceholder: 'Search languages...',
+  languageRtlBadge: 'RTL',
+  languageNoResults: 'No matching languages',
+  languageSelectedNotice: 'Language set to {language}',
+
+  accessibility: {
+    dockLabel: 'Accessibility Controls',
+    invertContrast: 'Invert Contrast',
+    galleryCream: 'Gallery Cream',
+    indigoDarkroom: 'Indigo Darkroom',
+    textScaleDown: 'Decrease text size',
+    textScaleUp: 'Increase text size',
+    motionFull: 'Full Motion',
+    motionReduced: 'Reduced Motion',
+    blueprintGrid: 'Blueprint Grid',
+    speakSummary: 'Speak Summary',
+  },
+
+  onboarding: {
+    skip: 'Skip',
+    next: 'Next',
+    getStarted: 'Get Started',
+    title: 'Welcome to Drishti Saathi',
+    subtitle: 'Accessible visual reading and spoken explanation in 10 languages.',
+    stepScanTitle: 'Scan Documents & Labels',
+    stepScanBody:
+      'Capture or upload photos of notices, clinic slips, study pages, or medicine labels.',
+    stepSpeakTitle: 'Spoken Explanations & Q&A',
+    stepSpeakBody:
+      'Hear clear summaries read aloud and ask follow-up questions by typing or voice.',
+    stepPrivacyTitle: 'Privacy & Permissions',
+    stepPrivacyBody:
+      'Camera and microphone access are used only when you choose to scan or dictate. No API keys are stored in the app.',
+    stepPermissionsNote:
+      'You can grant Camera and Microphone permissions when prompted or change them anytime in device settings.',
+  },
 
   status: {
     online: 'Server Online',
@@ -21,7 +57,7 @@ export const en = {
   },
 
   demo: {
-    bannerTitle: 'DEMO MODE — Sample Data',
+    bannerTitle: 'DEMONSTRATION MODE — SIMULATED AI RESULTS',
     bannerBody:
       'These are clearly labelled development sample results, not live AI analysis. Connect the backend to analyze real photos.',
     spokenPrefix: 'Demo mode sample result, not real AI analysis. ',
@@ -33,6 +69,8 @@ export const en = {
   home: {
     scanButton: 'Scan Image',
     scanButtonHint: 'Open camera to capture or choose a photo to read and understand',
+    uploadButton: 'Upload Image',
+    uploadButtonHint: 'Choose an existing image from your device',
     voiceButton: 'Ask by Voice',
     voiceButtonNoScan: 'Ask a Question',
     voiceButtonHintWithScan: 'Ask a follow-up question about your latest scan',
@@ -49,6 +87,12 @@ export const en = {
     noScanAlertBody:
       'To ask follow-up questions about an image, capture or select a photo first.',
     goToScan: 'Go to Scan',
+    heroTitle: '3D Aperture & Pipeline',
+    explodedView: 'Exploded View',
+    scanPulse: 'Trigger Scan Pulse',
+    autoOrbit: 'Auto-Orbit',
+    architectureTitle: 'System Architecture',
+    roadmapTitle: 'Roadmap',
   },
 
   scan: {
@@ -88,6 +132,13 @@ export const en = {
     cameraError: 'Unable to capture a photo right now. Please try again or pick from gallery.',
     galleryError: 'Unable to open gallery right now. Please try again.',
     backHome: 'Back to Home',
+    demoScenesTitle: 'Live Scan Simulator',
+    sceneClassroom: 'Classroom · Room 204',
+    sceneHindiNotice: 'Hindi Notice · Room 204',
+    sceneStudyDesk: 'Study Desk',
+    sceneMedicineLabel: 'Medicine Label',
+    ocrMeshToggle: 'OCR Mesh',
+    voiceFirstToggle: 'Voice-First Mode',
   },
 
   results: {
@@ -174,12 +225,16 @@ export const en = {
     title: 'Settings',
     accessibilitySection: 'Display & Accessibility',
     themeLabel: 'Contrast Theme',
-    themeDark: 'High-Contrast Dark',
-    themeLight: 'High-Contrast Light',
+    themeDark: 'Indigo Darkroom (High Contrast)',
+    themeLight: 'Gallery Cream (Default)',
+    highContrastLabel: 'Indigo Darkroom (High Contrast)',
+    reducedMotionLabel: 'Reduced Motion',
+    blueprintGridLabel: 'Blueprint Grid Overlay',
     textSizeLabel: 'Text Size',
     textStandard: 'Standard',
     textLarge: 'Large',
     textExtraLarge: 'Extra Large',
+    textMaximum: 'Maximum',
     languageSection: 'Language & Speech',
     autoSpeakLabel: 'Auto-read results aloud',
     autoSpeakDesc: 'Automatically speak scan results and follow-up answers as soon as they arrive.',
@@ -221,9 +276,51 @@ export const en = {
     cancel: 'Cancel',
     clear: 'Clear All',
     historyCleared: 'Recent scans cleared.',
+    safeDemoResetButton: 'Safe Demo Reset (Clear Demo Scans)',
+    safeDemoResetDesc:
+      'Clears temporary demo scan and conversation history while preserving your saved API keys and local backend token.',
+    safeDemoResetDone: 'Demo scan history cleared. Saved API keys and tokens were preserved.',
+    replayOnboarding: 'View Onboarding Guide',
     safetySection: 'Scope & Safety Notice',
     safetyBody:
       'Drishti Saathi assists with reading text and understanding images. It does not perform obstacle detection, face recognition, or navigation, and never guarantees that an environment is safe. No API keys are stored in this app.',
+  },
+
+  byok: {
+    sectionTitle: 'AI Provider & API Key',
+    sectionDesc:
+      'Optionally connect your own AI provider API key for live multimodal reading. Saved keys are never redisplayed.',
+    providerLabel: 'AI Provider',
+    providerGoogleGemini: 'Google Gemini',
+    modelLabel: 'Model',
+    apiKeyLabel: 'Provider API Key',
+    apiKeyPlaceholder: 'Paste your Google Gemini API key',
+    showKey: 'Show Key',
+    hideKey: 'Hide Key',
+    testConnectionButton: 'Test Connection',
+    testingConnection: 'Testing...',
+    saveKeyButton: 'Save Key',
+    replaceKeyButton: 'Replace Key',
+    removeKeyButton: 'Remove Key',
+    statusLabel: 'Connection Status',
+    statuses: {
+      not_configured: 'Not Configured',
+      connected: 'Connected',
+      invalid_api_key: 'Invalid API Key',
+      quota_exceeded: 'Quota Exceeded',
+      rate_limited: 'Rate Limited',
+      provider_unavailable: 'Provider Unavailable',
+      unsupported_model: 'Unsupported Model',
+      connection_failed: 'Connection Failed',
+      testing: 'Testing...',
+    },
+    savedNotice: 'API key saved securely.',
+    removedNotice: 'API key removed.',
+    emptyKeyError: 'Enter an API key before saving or testing.',
+    webMemoryWarning:
+      'Web browser note: Your API key is kept in session memory only and clears when you refresh or close the tab.',
+    billingDisclosure:
+      'Third-party billing notice: Requests made with your own API key are billed against your provider account and subject to their quota and terms.',
   },
 };
 

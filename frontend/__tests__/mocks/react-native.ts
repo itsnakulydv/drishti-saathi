@@ -8,3 +8,9 @@ export const Platform = {
 export const AccessibilityInfo = {
   announceForAccessibility: jest.fn(),
 };
+
+export const StyleSheet = {
+  create: <T,>(styles: T): T => styles,
+};
+
+export const NativeModules: Record<string, unknown> = {};

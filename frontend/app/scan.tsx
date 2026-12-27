@@ -10,7 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraType, CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -23,9 +23,19 @@ import { MockBackendBanner } from '@/src/components/MockBackendBanner';
 import { useApp } from '@/src/context/AppContext';
 import { useScan } from '@/src/context/ScanContext';
 import { analyzeImage, ApiError } from '@/src/services/api';
-import { getDemoAnalyzeResult } from '@/src/services/demoService';
+import { getByokKey } from '@/src/services/byokStorage';
+import { DEMO_SCENE_IDS, DemoSceneId, getDemoAnalyzeResult } from '@/src/services/demoService';
 import { announceForScreenReader, speakText, stopSpeaking } from '@/src/services/speech';
-import { MIN_TOUCH_TARGET, RADII, scaledFont, SPACING } from '@/src/theme/tokens';
+import {
+  BAUHAUS_PIGMENTS,
+  BORDER_WIDTHS,
+  DOCK_TOUCH_TARGET,
+  FONT_FAMILIES,
+  MIN_TOUCH_TARGET,
+  RADII,
+  scaledFont,
+  SPACING,
+} from '@/src/theme/tokens';
 import { SelectedImageAsset } from '@/src/types/api';
 import { getAppConfig } from '@/src/utils/config';
 
@@ -36,14 +46,27 @@ type ScanErrorState = {
 };
 
 export default function ScanScreen() {
-  const { palette, settings, t, backendAiMode, lastHealth, refreshBackendHealth } = useApp();
+  const {
+    palette,
+    settings,
+    t,
+    backendAiMode,
+    byokConfigured,
+    lastHealth,
+    setAutoSpeak,
+    refreshBackendHealth,
+  } = useApp();
   const { recordNewScan } = useScan();
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const [facing, setFacing] = useState<CameraType>('back');
   const [torch, setTorch] = useState(false);
+  const [ocrMesh, setOcrMesh] = useState(true);
+  const [selectedScene, setSelectedScene] = useState<DemoSceneId>('classroom');
   const [captured, setCaptured] = useState<SelectedImageAsset | null>(null);
   const [capturing, setCapturing] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -99,7 +122,7 @@ export default function ScanScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
-        quality: 0.85,
+        quality: 0.8,
       });
 
       if (!result.canceled && result.assets[0]) {
@@ -123,7 +146,9 @@ export default function ScanScreen() {
     setError(null);
   };
 
-  const handleRunDemoAnalysis = async (imageUri: string) => {
+  const handleRunDemoAnalysis = async (imageUri: string, sceneId: DemoSceneId = selectedScene) => {
+    if (analyzing || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setError(null);
     setAnalyzing(true);
     try {
@@ -133,22 +158,38 @@ export default function ScanScreen() {
           rate: settings.speechRate,
         });
       }
-      const demoResult = await getDemoAnalyzeResult(imageUri, settings.language);
+      const demoResult = await getDemoAnalyzeResult(imageUri, settings.language, sceneId);
       recordNewScan(demoResult);
       router.replace('/results');
     } finally {
+      isSubmittingRef.current = false;
       setAnalyzing(false);
     }
   };
 
+  const getSceneLabel = (sceneId: DemoSceneId): string => {
+    switch (sceneId) {
+      case 'hindi_notice':
+        return t.scan.sceneHindiNotice;
+      case 'study_desk':
+        return t.scan.sceneStudyDesk;
+      case 'medicine_label':
+        return t.scan.sceneMedicineLabel;
+      case 'classroom':
+      default:
+        return t.scan.sceneClassroom;
+    }
+  };
+
   const handleAnalyze = async () => {
-    if (!captured || analyzing) return;
+    if (!captured || analyzing || isSubmittingRef.current) return;
 
     if (settings.demoMode) {
       await handleRunDemoAnalysis(captured.uri);
       return;
     }
 
+    isSubmittingRef.current = true;
     setError(null);
     setAnalyzing(true);
 
@@ -165,9 +206,12 @@ export default function ScanScreen() {
     }
 
     try {
-      const scanResult = await analyzeImage(captured, settings.language, {
-        signal: controller.signal,
-      });
+      const [scanResult, activeByokKey] = await Promise.all([
+        analyzeImage(captured, settings.language, {
+          signal: controller.signal,
+        }),
+        getByokKey(),
+      ]);
       const health =
         lastHealth?.ok && lastHealth.aiMode ? lastHealth : await refreshBackendHealth();
       if (lastHealth?.ok && lastHealth.aiMode) {
@@ -175,7 +219,7 @@ export default function ScanScreen() {
       }
       recordNewScan({
         ...scanResult,
-        isBackendMock: health.aiMode === 'mock',
+        isBackendMock: activeByokKey ? false : health.aiMode === 'mock',
       });
       router.replace('/results');
     } catch (err) {
@@ -209,6 +253,7 @@ export default function ScanScreen() {
       void refreshBackendHealth();
     } finally {
       abortControllerRef.current = null;
+      isSubmittingRef.current = false;
       setAnalyzing(false);
     }
   };
@@ -216,6 +261,7 @@ export default function ScanScreen() {
   const handleCancelAnalysis = () => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    isSubmittingRef.current = false;
     stopSpeaking();
     setAnalyzing(false);
   };
@@ -236,7 +282,7 @@ export default function ScanScreen() {
         <ScrollView contentContainerStyle={styles.centeredScroll}>
           {settings.demoMode ? (
             <DemoBanner compact />
-          ) : backendAiMode === 'mock' ? (
+          ) : !byokConfigured && backendAiMode === 'mock' ? (
             <MockBackendBanner compact />
           ) : null}
           <Image
@@ -287,7 +333,7 @@ export default function ScanScreen() {
         <ScrollView contentContainerStyle={styles.previewContent}>
           {settings.demoMode ? (
             <DemoBanner compact />
-          ) : backendAiMode === 'mock' ? (
+          ) : !byokConfigured && backendAiMode === 'mock' ? (
             <MockBackendBanner compact />
           ) : null}
 
@@ -327,6 +373,80 @@ export default function ScanScreen() {
               resizeMode="contain"
               accessibilityLabel={t.scan.previewTitle}
             />
+            {ocrMesh ? (
+              <View pointerEvents="none" style={styles.ocrMeshOverlay}>
+                <View style={[styles.ocrBox, styles.ocrBoxTop, { borderColor: BAUHAUS_PIGMENTS.emerald }]} />
+                <View style={[styles.ocrBox, styles.ocrBoxMid, { borderColor: BAUHAUS_PIGMENTS.emerald }]} />
+                <View style={[styles.ocrBox, styles.ocrBoxLow, { borderColor: BAUHAUS_PIGMENTS.emerald }]} />
+              </View>
+            ) : null}
+          </View>
+
+          {/* OCR Mesh & Voice-First Toggles */}
+          <View style={styles.toggleRow}>
+            <Pressable
+              onPress={() => setOcrMesh((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={t.scan.ocrMeshToggle}
+              accessibilityHint={t.scan.ocrMeshToggle}
+              accessibilityState={{ selected: ocrMesh }}
+              style={[
+                styles.modeChip,
+                {
+                  backgroundColor: ocrMesh ? BAUHAUS_PIGMENTS.emerald : palette.surfaceElevated,
+                  borderColor: palette.borderStrong,
+                },
+              ]}
+            >
+              <Ionicons
+                name="grid"
+                size={16}
+                color={ocrMesh ? BAUHAUS_PIGMENTS.cream : palette.text}
+              />
+              <Text
+                style={[
+                  styles.modeChipText,
+                  {
+                    color: ocrMesh ? BAUHAUS_PIGMENTS.cream : palette.text,
+                    fontSize: scaledFont(13, settings.textScale),
+                  },
+                ]}
+              >
+                {t.scan.ocrMeshToggle}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setAutoSpeak(!settings.autoSpeak)}
+              accessibilityRole="button"
+              accessibilityLabel={t.scan.voiceFirstToggle}
+              accessibilityHint={t.settings.autoSpeakDesc}
+              accessibilityState={{ selected: settings.autoSpeak }}
+              style={[
+                styles.modeChip,
+                {
+                  backgroundColor: settings.autoSpeak ? palette.accent : palette.surfaceElevated,
+                  borderColor: palette.borderStrong,
+                },
+              ]}
+            >
+              <Ionicons
+                name="volume-high"
+                size={16}
+                color={settings.autoSpeak ? palette.accentText : palette.text}
+              />
+              <Text
+                style={[
+                  styles.modeChipText,
+                  {
+                    color: settings.autoSpeak ? palette.accentText : palette.text,
+                    fontSize: scaledFont(13, settings.textScale),
+                  },
+                ]}
+              >
+                {t.scan.voiceFirstToggle}
+              </Text>
+            </Pressable>
           </View>
 
           {error ? (
@@ -432,6 +552,46 @@ export default function ScanScreen() {
               variant="ghost"
               onPress={() => router.back()}
             />
+
+            {/* Split-Pane Live Scan Simulator */}
+            <View
+              style={[
+                styles.simulatorBox,
+                { backgroundColor: palette.surface, borderColor: palette.borderStrong },
+              ]}
+            >
+              <Text
+                accessibilityRole="header"
+                style={[
+                  styles.simulatorTitle,
+                  {
+                    color: palette.text,
+                    fontFamily: FONT_FAMILIES.display,
+                    fontSize: scaledFont(18, settings.textScale),
+                  },
+                ]}
+              >
+                {t.scan.demoScenesTitle}
+              </Text>
+              <View style={styles.sceneGrid}>
+                {DEMO_SCENE_IDS.map((sceneId) => {
+                  const label = getSceneLabel(sceneId);
+                  return (
+                    <AccessibleButton
+                      key={sceneId}
+                      label={label}
+                      icon="flask"
+                      variant={selectedScene === sceneId ? 'demo' : 'secondary'}
+                      onPress={() => {
+                        setSelectedScene(sceneId);
+                        void handleRunDemoAnalysis(`demo://${sceneId}`, sceneId);
+                      }}
+                      accessibilityHint={t.demo.tryDemoButton}
+                    />
+                  );
+                })}
+              </View>
+            </View>
           </EmptyState>
         </ScrollView>
       </SafeAreaView>
@@ -442,6 +602,17 @@ export default function ScanScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: '#000' }]} edges={['bottom', 'left', 'right']}>
       <View style={styles.cameraContainer}>
+        {mode === 'upload' ? (
+          <View style={[styles.uploadModeBanner, { backgroundColor: palette.surface, borderBottomColor: palette.borderStrong }]}>
+            <AccessibleButton
+              label={t.scan.pickGallery}
+              icon="images"
+              variant="primary"
+              onPress={handlePickGallery}
+              accessibilityHint={t.scan.pickGalleryHint}
+            />
+          </View>
+        ) : null}
         <CameraView
           ref={cameraRef}
           style={styles.camera}
@@ -453,7 +624,7 @@ export default function ScanScreen() {
         <View style={styles.topOverlay}>
           {settings.demoMode ? (
             <DemoBanner compact />
-          ) : backendAiMode === 'mock' ? (
+          ) : !byokConfigured && backendAiMode === 'mock' ? (
             <MockBackendBanner compact />
           ) : null}
           {error ? (
@@ -480,8 +651,50 @@ export default function ScanScreen() {
           ) : null}
         </View>
 
-        {/* Bottom accessible camera controls */}
-        <View style={[styles.controlsBar, { backgroundColor: palette.background, borderTopColor: palette.border }]}>
+        {/* Bottom accessible camera controls + Live Scan Simulator */}
+        <View style={[styles.controlsBar, { backgroundColor: palette.background, borderTopColor: palette.borderStrong }]}>
+          <View style={styles.simulatorStrip}>
+            <Text
+              style={[
+                styles.simulatorStripLabel,
+                {
+                  color: palette.textSecondary,
+                  fontFamily: FONT_FAMILIES.mono,
+                  fontSize: scaledFont(11, settings.textScale),
+                },
+              ]}
+            >
+              {t.scan.demoScenesTitle.toUpperCase()}
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sceneScroll}>
+              {DEMO_SCENE_IDS.map((sceneId) => (
+                <Pressable
+                  key={sceneId}
+                  onPress={() => {
+                    setSelectedScene(sceneId);
+                    void handleRunDemoAnalysis(`demo://${sceneId}`, sceneId);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={getSceneLabel(sceneId)}
+                  accessibilityHint={t.demo.tryDemoButton}
+                  style={[
+                    styles.sceneChip,
+                    { backgroundColor: palette.demoBg, borderColor: palette.demoBorder },
+                  ]}
+                >
+                  <Ionicons name="flask" size={14} color={palette.demoText} />
+                  <Text
+                    style={[
+                      styles.sceneChipText,
+                      { color: palette.demoText, fontSize: scaledFont(12, settings.textScale) },
+                    ]}
+                  >
+                    {getSceneLabel(sceneId)}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
           <View style={styles.utilityRow}>
             <Pressable
               onPress={() => setTorch((prev) => !prev)}
@@ -695,5 +908,88 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     marginTop: SPACING.md,
+  },
+  ocrMeshOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    padding: SPACING.lg,
+    justifyContent: 'space-around',
+  },
+  ocrBox: {
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderRadius: RADII.sm,
+  },
+  ocrBoxTop: {
+    height: 44,
+    width: '72%',
+  },
+  ocrBoxMid: {
+    height: 68,
+    width: '92%',
+  },
+  ocrBoxLow: {
+    height: 40,
+    width: '60%',
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  modeChip: {
+    flex: 1,
+    minHeight: DOCK_TOUCH_TARGET,
+    borderWidth: BORDER_WIDTHS.thin,
+    borderRadius: RADII.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.sm,
+    gap: 6,
+  },
+  modeChipText: {
+    fontWeight: '700',
+  },
+  simulatorBox: {
+    width: '100%',
+    borderWidth: BORDER_WIDTHS.strong,
+    borderRadius: RADII.md,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+    marginTop: SPACING.md,
+  },
+  simulatorTitle: {
+    fontWeight: '800',
+  },
+  sceneGrid: {
+    gap: SPACING.xs + 2,
+  },
+  uploadModeBanner: {
+    padding: SPACING.md,
+    borderBottomWidth: BORDER_WIDTHS.strong,
+  },
+  simulatorStrip: {
+    gap: 6,
+  },
+  simulatorStripLabel: {
+    fontWeight: '700',
+  },
+  sceneScroll: {
+    gap: SPACING.xs + 2,
+  },
+  sceneChip: {
+    minHeight: DOCK_TOUCH_TARGET,
+    borderWidth: 1.5,
+    borderRadius: RADII.sm,
+    paddingHorizontal: SPACING.sm + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sceneChipText: {
+    fontWeight: '700',
   },
 });
